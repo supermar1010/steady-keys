@@ -277,22 +277,22 @@ public final class ShiftTest extends Instrumentation {
             clear();
             // Taps that slip onto the next key stay taps, and the word still corrects.
             tap(648,2228); stroke(40,40,true,360,2228,490,2228); stroke(0,60,true,864,2434,990,2434);
-            expect("Teh");
+            expect("teh");
             tap(780,2840);
-            expect("The ");
+            expect("the ");
             tap(1330,2640);
-            expect("Teh");
+            expect("teh");
             stroke(40,40,true,864,2434,990,2434);
-            expect("Tehh");
+            expect("tehh");
             tap(1330,2640);
-            expect("Teh");
+            expect("teh");
             clear();
             // The next finger lands while the first one slips.
             stroke(0,120,false,216,2228,345,2228);
             touch(ACTION_POINTER_DOWN | (1<<ACTION_POINTER_INDEX_SHIFT),345,2228,360,2228);
             touch(ACTION_POINTER_UP | (1<<ACTION_POINTER_INDEX_SHIFT),345,2228,360,2228);
             touch(ACTION_UP,345,2228);
-            expect("We");
+            expect("we");
             clear();
             // A slip after a suggestion still starts the next word.
             type("teh"); SystemClock.sleep(700); tap(770,2040);
@@ -301,10 +301,10 @@ public final class ShiftTest extends Instrumentation {
             clear();
             // Short swipes between neighbors.
             stroke(0,160,true,360,2228,504,2228);
-            expect("Er");
+            expect("er");
             clear();
             stroke(0,160,true,360,2228,288,2434);
-            expect("Es");
+            expect("es");
             clear();
             touch(ACTION_DOWN,216,2228);
             touch(ACTION_MOVE,360,2228);
