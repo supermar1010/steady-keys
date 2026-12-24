@@ -10,9 +10,15 @@ import statistics
 import subprocess
 import sys
 
+OLD_LAYOUT, LAYOUT = "steady-en-qwerty-v1", "steady-de-qwertz-v1"
 CENTERS = {c: (i + (10 - len(row)) / 2 + .5, j + .5)
            for j, row in enumerate(("qwertyuiop", "asdfghjkl", "zxcvbnm"))
            for i, c in enumerate(row)}
+
+
+def moved(layout, word):
+    """Whether an older recording used keys that are elsewhere now."""
+    return layout == OLD_LAYOUT and not set("yz").isdisjoint(word.lower())
 
 
 def resample(path, n=40):
@@ -86,7 +92,7 @@ def metrics(entry):
 
 
 def validate(data):
-    if data.get("version") != 1 or data.get("layout") != "steady-en-qwerty-v1":
+    if data.get("version") != 1 or data.get("layout") != OLD_LAYOUT:
         raise ValueError("Unknown calibration format")
     if not 0 <= len(data["attempts"]) <= data["total"] == 88:
         raise ValueError("Invalid prompt count")
@@ -103,7 +109,8 @@ def validate(data):
 def replay(data, generic=False):
     rows, records = [], []
     for index, a in enumerate(data["attempts"]):
-        if a["skipped"]:
+        # The decoder only knows the current keys.
+        if a["skipped"] or moved(data["layout"], a["target"]):
             continue
         records.append((index, a))
         rows.append(str(index) + " " + " ".join(f"{x},{y},{ms}" for x,y,ms in a["points"]))

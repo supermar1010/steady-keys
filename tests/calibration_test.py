@@ -66,7 +66,7 @@ assert distance("word", "Word ") == 1
 assert distance("What would", "whatwoukd") == 2
 actions = [dict(key=k, upper=False, result="Space" if k == " " else "Tap") for k in ["a", " ", "delete", "enter"]]
 trial = dict(typed="a", caret=1, segments=[dict(strength=3, actions=actions)])
-assert sequence(trial) == "3\ta \b"
+assert [key for key, _ in sequence(trial)] == ["a", " ", "\b"]
 assert sequence(dict(trial, segments=trial["segments"]*2)) is None
 actions.append(dict(key="pick", result="Pick"))
 assert sequence(trial) is None
@@ -80,3 +80,12 @@ trial=dict(target="a",typed="a",caret=1,segments=[dict(strength=3,actions=[
 assert record(trial, True) == "fit\ta\ta\t1,1.5"
 assert record(trial, False) == "test\t3\tq\ba\t0.2,0.8 9,2 1,1.5"
 print("Passed coordinate alignment across a deleted tap")
+
+# Keys that moved with the layout only count in recordings that name the new one.
+trial=dict(target="yes",typed="yes",caret=3,segments=[dict(strength=3,actions=[
+    measured("y",5.5,.5), measured("e",2.5,.5), measured("s",2,1.5)])])
+assert record(trial, True) == "fit\tyes\tyes\t- 2.5,0.5 2,1.5"
+for action in trial["segments"][0]["actions"]:
+    action["layer"] = 6
+assert record(dict(trial, layout="steady-de-qwertz-v1"), True) == "fit\tyes\tyes\t5.5,0.5 2.5,0.5 2,1.5"
+print("Passed layout changes")

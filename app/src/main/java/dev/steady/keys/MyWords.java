@@ -33,19 +33,20 @@ final class MyWords {
         frame.addView(input);
         AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle("My words")
-                .setMessage("These spellings are never corrected, and you can swipe them. They stay on this device.")
+                .setMessage("These spellings are never corrected, and you can swipe them. Capitals count. They stay on this device.")
                 .setView(frame)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Save", null)
                 .show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             Set<String> words = new TreeSet<>();
-            for (String word : input.getText().toString().toLowerCase(Locale.ROOT).replace('’', '\'').split("\\s+")) {
+            for (String word : input.getText().toString().replace('’', '\'').split("\\s+")) {
                 if (word.isEmpty()) continue;
                 if (!Decoder.validWord(word)) {
-                    input.setError("Use 2–24 letters from a to z, with optional apostrophes. Include at least two distinct letters.");
+                    input.setError("Use 2–24 English or German letters, with optional apostrophes. Include at least two distinct letters.");
                     return;
                 }
+                // The keyboard capitalizes the start of a sentence. Any other capital belongs to the word.
                 words.add(word);
             }
             if (words.size() > 500) {

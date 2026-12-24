@@ -83,7 +83,7 @@ final class CrossingFile {
         AtomicFile file = new AtomicFile(new File(directory, "crossing-v1.json"));
         if (!file.getBaseFile().exists()) return;
         JSONObject root = new JSONObject(new String(file.readFully(), StandardCharsets.UTF_8));
-        if (root.getInt("version") != 1 || !"steady-en-qwerty-v1".equals(root.getString("layout")))
+        if (root.getInt("version") != 1 || !Board.OLD_LAYOUT.equals(root.getString("layout")))
             throw new IOException("Unknown calibration file");
         JSONArray steps = root.getJSONArray("attempts");
         Round old = create(d, NIGHT, 1);
@@ -253,7 +253,8 @@ final class CrossingFile {
             if (key.length()!=1) return; // Includes prediction picks and cursor moves.
             JSONArray point=e.getJSONArray("points").getJSONArray(0);
             keys.append(key);
-            points.add(e.getInt("layer")==0 ?
+            // Letters that have moved since are too far from their keys to count.
+            points.add(e.getInt("layer")==0 || e.getInt("layer")==Board.LETTERS.layer() ?
                     new Board.Point((float)point.getDouble(0),(float)point.getDouble(1)) : null);
         }
         builder.add(data.getString("target"),keys.toString(),points);
@@ -261,7 +262,7 @@ final class CrossingFile {
 
     void append(Round round, int index, Trace trace, GameGuess guess, int trained) throws IOException, JSONException {
         Prompt p = round.prompts.get(index);
-        JSONObject entry = new JSONObject().put("decoderVersion", BuildConfig.VERSION_NAME)
+        JSONObject entry = new JSONObject().put("decoderVersion", BuildConfig.VERSION_NAME).put("layout", Board.LAYOUT)
                 .put("line", p.line()).put("offset", p.start())
                 .put("sentence", p.text()).put("target", p.word()).put("context", p.before()).put("skipped", trace == null);
         if (trace != null) {
@@ -311,7 +312,9 @@ final class CrossingFile {
         if (!enabled()) return SwipeProfile.GENERIC;
         if (id == Long.MAX_VALUE && cached != null) return cached;
         List<Observation> observations = new ArrayList<>();
+        // Y and Z traded places. Older swipes that start or end there would pull on the wrong keys.
         try (Cursor c = db().rawQuery("SELECT target,x0,y0,x1,y1 FROM attempts WHERE active=1 AND x0 IS NOT NULL " +
+                "AND (instr(capture,'" + Board.LAYOUT + "')>0 OR target NOT GLOB '[yz]*' AND target NOT GLOB '*[yz]') " +
                 "AND round_id<? ORDER BY id DESC LIMIT 2048", new String[]{Long.toString(id)})) {
             while (c.moveToNext()) observations.add(new Observation(c.getString(0), c.getFloat(1),
                     c.getFloat(2), c.getFloat(3), c.getFloat(4)));
@@ -327,8 +330,9 @@ final class CrossingFile {
         try (Cursor c = db().rawQuery("SELECT r.game,r.number,a.step,a.active,a.route,a.choices,a.trained,a.capture,a.id,r.id " +
                 "FROM attempts a JOIN rounds r ON r.id=a.round_id ORDER BY a.id", null)) {
             while (c.moveToNext()) {
-                JSONObject row = new JSONObject(c.getString(7)).put("version", 2).put("layout", "steady-en-qwerty-v1")
-                        .put("game", c.getString(0)).put("round", c.getInt(1)).put("step", c.getInt(2))
+                JSONObject row = new JSONObject(c.getString(7)).put("version", 2);
+                if (!row.has("layout")) row.put("layout", Board.OLD_LAYOUT);
+                row.put("game", c.getString(0)).put("round", c.getInt(1)).put("step", c.getInt(2))
                         .put("active", c.getInt(3)==1).put("route", c.getString(4)).put("choices", new JSONArray(c.getString(5)))
                         .put("profileCount", c.getInt(6)).put("id", c.getLong(8)).put("roundId", c.getLong(9));
                 writer.write(row.toString());

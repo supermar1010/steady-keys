@@ -1,4 +1,6 @@
 <resources>
+    <string name="languages" translatable="false">DE • EN</string>
+    <string name="subtype" translatable="false">Deutsch • English</string>
     <string name="setup_enable">Turn on Steady Keys</string>
     <string name="setup_enable_detail">Opens Android’s keyboard list. Your current keyboard stays selected.</string>
     <string name="setup_choose">Switch to Steady Keys</string>

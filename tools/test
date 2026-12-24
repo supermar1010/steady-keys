@@ -17,3 +17,4 @@ java -cp "$out" dev.steady.keys.core.SwipeTrailTest
 java -cp "$out" dev.steady.keys.core.TapProfileTest
 java -cp "$out" dev.steady.keys.core.TapInferenceTest
 java -cp "$out" dev.steady.keys.core.DeleteSlideTest
+java -cp "$out" dev.steady.keys.core.BilingualTest

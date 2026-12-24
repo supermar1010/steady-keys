@@ -9,6 +9,7 @@ import sqlite3
 import subprocess
 import tempfile
 import time
+from calibration import LAYOUT, OLD_LAYOUT
 
 
 def database_rows(path):
@@ -19,7 +20,7 @@ def database_rows(path):
         sql = """select r.game, r.number, a.step, a.active, a.route, a.choices, a.trained, a.capture, a.id, r.id
                  from attempts a join rounds r on r.id=a.round_id order by a.id"""
         for game, num, step, active, route, choices, count, entry, uid, rid in db.execute(sql):
-            yield dict(json.loads(entry), version=2, layout="steady-en-qwerty-v1", game=game,
+            yield dict({"layout": OLD_LAYOUT} | json.loads(entry), version=2, game=game,
                        round=num, step=step, active=bool(active), route=route, choices=json.loads(choices),
                        profileCount=count, id=uid, roundId=rid)
     finally:
@@ -69,7 +70,7 @@ def exported(path):
 def report(rows, show_all=False):
     counts = collections.defaultdict(collections.Counter)
     for row in rows:
-        if row["version"] != 2 or row["layout"] != "steady-en-qwerty-v1":
+        if row["version"] != 2 or row["layout"] not in (OLD_LAYOUT, LAYOUT):
             raise ValueError("Unsupported archive")
         c = counts[row["game"], row["round"]]
         if not row["active"]:

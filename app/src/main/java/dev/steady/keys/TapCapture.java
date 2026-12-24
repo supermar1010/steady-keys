@@ -1,5 +1,6 @@
 package dev.steady.keys;
 
+import dev.steady.keys.core.Board;
 import dev.steady.keys.core.TapRoutes;
 import java.util.List;
 import org.json.*;
@@ -27,7 +28,7 @@ record TapCapture(String text, int caret, String previous, Segment current) {
     JSONObject json(String target) throws JSONException {
         JSONArray segments=new JSONArray(previous);
         if (!current.actions.isEmpty()) segments.put(current.json());
-        return new JSONObject().put("decoderVersion",BuildConfig.VERSION_NAME)
+        return new JSONObject().put("decoderVersion",BuildConfig.VERSION_NAME).put("layout",Board.LAYOUT)
                 .put("target",target).put("sentence",target).put("typed",text).put("caret",caret)
                 .put("distance",TapRoutes.distance(target,text)).put("skipped",false).put("segments",segments);
     }

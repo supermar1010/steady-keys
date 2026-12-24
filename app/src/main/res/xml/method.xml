@@ -3,6 +3,7 @@
     android:settingsActivity="dev.steady.keys.SettingsActivity"
     android:suppressesSpellChecker="true"
     android:supportsSwitchingToNextInputMethod="true">
-    <subtype android:imeSubtypeLocale="en_US" android:languageTag="en-US"
+    <!-- One entry types both languages, so there is nothing to switch. -->
+    <subtype android:label="@string/subtype" android:imeSubtypeLocale="de" android:languageTag="de"
         android:imeSubtypeMode="keyboard" android:isAsciiCapable="true" />
 </input-method>

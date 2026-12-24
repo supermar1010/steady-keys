@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 import subprocess
+from calibration import LAYOUT, OLD_LAYOUT, moved
 from rounds import database_rows, exported
 
 
@@ -10,8 +11,10 @@ def compare(rows):
     for r in rows:
         if r["game"] == "taps" or not r["active"] or r["skipped"]:
             continue
-        if r["version"] != 2 or r["layout"] != "steady-en-qwerty-v1":
+        if r["version"] != 2 or r["layout"] not in (OLD_LAYOUT, LAYOUT):
             raise ValueError("Unsupported archive")
+        if moved(r["layout"], r["target"]):
+            continue
         trained = -1 if r["route"] == "legacy" else r["profileCount"]
         points = " ".join(f"{x},{y},{ms}" for x,y,ms in r["points"])
         inputs.append("\t".join([str(r["roundId"]), str(trained), r["target"], r["context"], points]))

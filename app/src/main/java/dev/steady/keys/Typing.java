@@ -15,6 +15,7 @@ import dev.steady.keys.core.SwipeHistory;
 import dev.steady.keys.core.CursorDrag;
 import dev.steady.keys.core.DeleteRange;
 import dev.steady.keys.core.ShiftState;
+import dev.steady.keys.core.Spelling;
 import dev.steady.keys.core.Decoder;
 import dev.steady.keys.core.SwipeProfile;
 import dev.steady.keys.core.Swipe;
@@ -42,7 +43,7 @@ final class Typing implements KeysView.Listener {
     private final CrossingFile crossing;
     final EmojiKeyboard view;
     private final KeysView keys;
-    private Decoder decoder; // worker only
+    private volatile Decoder decoder; // Only the worker may call it, except for germanShare.
     private boolean busy, privateField, unavailable;
     private int generation, action;
     private Offer offer;
@@ -66,8 +67,9 @@ final class Typing implements KeysView.Listener {
         AssetManager assets = context.getAssets();
         worker.execute(() -> {
             try {
-                decoder = new Decoder(assets.open("en_context.wmlm"), assets.open("english.txt"));
-                decoder.prepare("");
+                Decoder loaded = new Decoder(assets::open);
+                loaded.prepare("");
+                decoder = loaded;
             } catch (IOException ex) {
                 main.post(() -> {
                     unavailable = true;
@@ -282,23 +284,27 @@ final class Typing implements KeysView.Listener {
         Word pair = next || saved!=null ? null : run.pair(at);
         var points=run.touches(word,pair);
         String left = at.text().substring(0, word.from());
+        boolean sentence = capsEnabled() && ShiftState.sentenceStart(left, true);
         String right = at.text().substring(word.to());
         int request = revision;
         worker.execute(() -> {
             if (request != revision || decoder == null) return;
-            String[] alternatives;
+            String[] found;
             int joinIndex=-1;
             if (next) {
-                alternatives = decoder.nextWords(left, () -> request != revision);
-                for (int i=0; i<alternatives.length; i++)
-                    alternatives[i] = ShiftState.applyWord(alternatives[i], ShiftState.Mode.AUTO, capitalize);
+                found = decoder.nextWords(left, () -> request != revision);
+                for (int i=0; i<found.length; i++)
+                    found[i] = ShiftState.applyWord(found[i], ShiftState.Mode.AUTO, capitalize);
             } else if (saved != null) {
-                alternatives = decoder.revisit(saved, left, right, () -> revision != request).stream()
-                        .map(c -> word.matchCase(c.word())).toArray(String[]::new);
+                var choices = decoder.revisit(saved, left, right, () -> revision != request);
+                // A noun has its own capital, which says nothing about the other choices.
+                boolean noun = !sentence && choices.stream().anyMatch(c -> c.word().equals(word.value()));
+                found = choices.stream().map(c -> noun ? ShiftState.applyWord(c.word(), ShiftState.Mode.AUTO, false) :
+                        word.matchCase(c.word())).toArray(String[]::new);
             } else {
                 var ordinary=decoder.rankTaps(word.value(),left,points.tail());
                 List<String> slots=new ArrayList<>();
-                for (String w:ordinary.choices()) slots.add(word.matchCase(w));
+                for (String w:ordinary.choices()) if (!slots.contains(word.matchCase(w))) slots.add(word.matchCase(w));
                 if (pair!=null) {
                     var join=decoder.rankTaps(pair.value(),at.text().substring(0,pair.from()),points.pair());
                     if (!join.choices().isEmpty()) {
@@ -306,8 +312,9 @@ final class Typing implements KeysView.Listener {
                         slots.add(joinIndex,pair.matchCase(join.choices().get(0)));
                     }
                 }
-                alternatives=slots.stream().limit(3).toArray(String[]::new);
+                found=slots.stream().limit(3).toArray(String[]::new);
             }
+            String[] alternatives=distinct(found);
             int merge=joinIndex;
             main.post(() -> {
                 if (request != revision || connection.get() != ic || !at.equals(cursor(ic))) return;
@@ -318,6 +325,9 @@ final class Typing implements KeysView.Listener {
             });
         });
     }
+
+    /** Forms that only differ in case become the same word at the start of a sentence. */
+    private static String[] distinct(String[] words) { return new LinkedHashSet<>(Arrays.asList(words)).toArray(new String[0]); }
 
     @Override public void startStroke() {
         if (busy || privateField || view.currentQuery() != null) return;
@@ -393,6 +403,7 @@ final class Typing implements KeysView.Listener {
         for (int i = 0; i < words.length; i++) {
             words[i] = ShiftState.applyWord(result.get(i).word(), mode, capitalize);
         }
+        words = distinct(words);
         // The successful swipe supplies its own word boundary. Undo still
         // removes only that swipe and its space.
         if (!prefix.isEmpty()) finishPronoun(ic, at);
@@ -491,18 +502,20 @@ final class Typing implements KeysView.Listener {
         }
         if (view.consume(key)) return;
         ReplayLog.Action trace=Board.DELETE_WORD.equals(key) ? keys.log.current() : keys.actionRecord;
-        if (key.length() == 1 && key.charAt(0) >= 'a' && key.charAt(0) <= 'z') {
+        // An umlaut or ß from a long press belongs to the word. Its case is already final.
+        boolean held = Spelling.alternate(key);
+        if (held || key.length() == 1 && key.charAt(0) >= 'a' && key.charAt(0) <= 'z') {
             enqueue(() -> {
                 InputConnection ic = connection.get();
                 if (ic == null) return;
                 keys.log.target(trace);
                 pendingI = null;
-                String value = ShiftState.apply(key, mode, mode == ShiftState.Mode.AUTO && sentenceStart(ic));
+                String value = held ? key : ShiftState.apply(key, mode, mode == ShiftState.Mode.AUTO && sentenceStart(ic));
                 EditorContext before=cursor(ic);
                 if (literal(ic,value) && !privateField) {
                     EditorContext after=cursor(ic);
                     run.tapped(before,after,value,point);
-                    if (mode==ShiftState.Mode.AUTO && value.equals("i") && after!=null && after.isolatedI())
+                    if (mode==ShiftState.Mode.AUTO && value.equals("i") && after!=null && after.isolatedI() && !german(before))
                         pendingI=after;
                 }
                 keys.setAutomatic(false);
@@ -510,6 +523,12 @@ final class Typing implements KeysView.Listener {
                 selectionChanged();
             });
         } else commitKey(key,trace,point);
+    }
+
+    /** "i" is only a pronoun in English. */
+    private boolean german(EditorContext at) {
+        Decoder d=decoder;
+        return d!=null && at!=null && d.germanShare(at.before())>.6f;
     }
 
     @Override public void beginCursor() {

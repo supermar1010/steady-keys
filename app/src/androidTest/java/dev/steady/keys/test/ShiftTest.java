@@ -65,7 +65,7 @@ public final class ShiftTest extends Instrumentation {
     }
 
     private void type(String sample) {
-        String[] rows={"qwertyuiop","asdfghjkl","zxcvbnm"};
+        String[] rows={"qwertzuiop","asdfghjkl","yxcvbnm"};
         for (char c:sample.toCharArray()) {
             if (c==' ') tap(780,2840);
             else if (c=='.') tap(1152,2840);
@@ -133,7 +133,7 @@ public final class ShiftTest extends Instrumentation {
             tap(72,2228); tap(216,2228); tap(1152,2840); tap(360,2228);
             tap(288,2840); tap(504,2228); tap(72,2434); tap(648,2228);
             tap(576,2640); tap(792,2228);
-            expect("12.3,4@5'y");
+            expect("12.3,4@5'z");
             clear();
             // Marks can repeat. The space brings the letters back.
             tap(108,2840); tap(1008,2640); tap(1008,2640); tap(1152,2640); tap(780,2840); tap(72,2228);

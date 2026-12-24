@@ -1,5 +1,6 @@
 """Compare saved Tap Routes text to a fresh replay. Prompts stay outside the decoder."""
 import subprocess
+from calibration import OLD_LAYOUT, moved
 
 
 def sequence(row):
@@ -52,7 +53,8 @@ def record(r, fit):
             continue
         raw.append(key)
         x, y, _ = event["points"][0]
-        points.append(f"{x},{y}" if event["layer"] == 0 else "-")
+        points.append(f"{x},{y}" if event["layer"] in (0, 6) and not
+                      moved(r.get("layout", OLD_LAYOUT), key) else "-")
     level = str(r["segments"][0]["strength"])
     return "\t".join(["fit" if fit else "test", r["target"] if fit else level, "".join(raw), " ".join(points)])
 

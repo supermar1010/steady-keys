@@ -150,7 +150,7 @@ final class KeysView extends View {
         }
         mark.setColorFilter(new ColorMatrixColorFilter(gray));
         mark.setAlpha(55);
-        name = context.getString(R.string.app_name);
+        name = context.getString(recorder == null ? R.string.languages : R.string.app_name);
         setBackgroundColor(panel);
         setLayoutDirection(LAYOUT_DIRECTION_LTR);
     }
@@ -411,8 +411,9 @@ final class KeysView extends View {
 
     private void openAlternates() {
         if (pressed == null || gliding || navigating) return;
-        String options = Variants.forKey(pressed.value(), letterMode == ShiftState.Mode.CAPS ||
-                letterMode == ShiftState.Mode.INITIAL || letterMode == ShiftState.Mode.AUTO && automatic && !searching);
+        boolean caps = letterMode == ShiftState.Mode.CAPS;
+        String options = Variants.forKey(pressed.value(), caps || letterMode == ShiftState.Mode.INITIAL ||
+                letterMode == ShiftState.Mode.AUTO && automatic && !searching, caps);
         if (options.isEmpty()) return;
         alternates.open(options, pressX, (pressed.left()+pressed.width()/2)*col, strip+pressed.row()*row, row);
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
