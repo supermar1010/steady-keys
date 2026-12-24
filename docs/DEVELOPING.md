@@ -4,7 +4,7 @@ How to build, measure and change the keyboard. The [README](../README.md) covers
 
 ## Install a development build
 
-Install JDK 17 and Android SDK 35 with Build Tools 35.0.0 and Platform Tools. Set `JAVA_HOME` and `ANDROID_HOME` and add `$ANDROID_HOME/platform-tools` to your `PATH`. The Gradle wrapper is included.
+Install JDK 21 and Android SDK 35 with Build Tools 35.0.0 and Platform Tools. Set `JAVA_HOME` and `ANDROID_HOME` and add `$ANDROID_HOME/platform-tools` to your `PATH`. The Gradle wrapper is included.
 
 1. On the Pixel, tap **Settings → About phone → Build number** seven times. In **Settings → System → Developer options**, turn on **USB debugging**. Connect a data cable and allow debugging from your computer. [Google's device setup guide](https://developer.android.com/studio/debug/dev-options) covers the settings.
 2. Run this command from the repository root. The installer targets one USB device, opens the settings and leaves the system keyboard choice to you.
