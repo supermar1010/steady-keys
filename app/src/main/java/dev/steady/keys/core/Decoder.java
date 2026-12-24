@@ -229,7 +229,9 @@ public final class Decoder {
         if (close.size() < 2) return visible(ranked);
         // Include the candidate's own probability. P(following | candidate) alone
         // can favor a fluent phrase that makes no sense after the left prefix.
-        float[] scores = languages.between(left, close.stream().map(Choice::word).toList(), right, cancelled);
+        List<String> words = new ArrayList<>();
+        for (Choice c : close) words.add(c.word);
+        float[] scores = languages.between(left, words, right, cancelled);
         if (cancelled.getAsBoolean()) return List.of();
         if (scores.length == 0) return visible(ranked);
         float best = Float.NEGATIVE_INFINITY;
@@ -477,7 +479,8 @@ public final class Decoder {
             places.computeIfAbsent(Spelling.path(ranked.get(i).word), w -> new ArrayList<>()).add(i);
         for (List<Integer> group : places.values()) {
             if (group.size() < 2) continue;
-            List<Choice> forms = new ArrayList<>(group.stream().map(ranked::get).toList());
+            List<Choice> forms = new ArrayList<>();
+            for (int i : group) forms.add(ranked.get(i));
             if (forms.stream().anyMatch(c -> personal.contains(c.word))) continue;
             Map<String, Float> scores = new HashMap<>();
             for (Choice c : forms) scores.put(c.word, languages.score(c.word));

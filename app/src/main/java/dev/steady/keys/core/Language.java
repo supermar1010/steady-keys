@@ -11,7 +11,7 @@ final class Language {
     private static final int KNOWN=1, PLAUSIBLE=2, NAME=4, UPPER=8, TWIN=16, FORMAL=32;
     // Stands for any dictionary word that the model has no output for.
     static final float RARE=-16;
-    private static final int BLOOM_HASHES=6;
+    private static final int BLOOM_HASHES=6, FILTER=750_000;
 
     final WordModel model; // Null for personal words.
     final TapSearch search=new TapSearch();
@@ -123,7 +123,10 @@ final class Language {
 
     static Language german(InputStream weights,InputStream dictionary,InputStream filter) throws IOException {
         Language l=new Language(new WordModel(weights,WordModel.Export.GERMAN));
-        try (filter) { l.rest=filter.readAllBytes(); }
+        try (var in=new DataInputStream(filter)) {
+            l.rest=new byte[FILTER];
+            in.readFully(l.rest);
+        }
         float[] usual=l.usual("","ich","und","das ist","du","wir haben","in","aber","ich habe","der","was","bitte");
         // The vocabulary is lowercase. Whether a word can be a noun shows in what may precede it.
         float[] noun=l.usual("ein neuer","der erste","die neue","das kleine","mit meinem","einen guten","keine","unsere",
@@ -136,7 +139,7 @@ final class Language {
                 char mark=line.charAt(end-1);
                 if (mark>='0' && mark<='9') mark=0;
                 else end--;
-                int level=Integer.parseInt(line,tab+1,end,10);
+                int level=Integer.parseInt(line.substring(tab+1,end));
                 String word=line.substring(0,tab), key=word.toLowerCase(Locale.ROOT);
                 // The list and the model come from different kinds of text.
                 float share=-3.35f-.067f*(216-level);

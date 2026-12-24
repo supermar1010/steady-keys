@@ -27,6 +27,8 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+    // The core tests run on a desktop JVM, which has methods that older phones lack.
+    lint { fatal 'NewApi' }
     androidResources {
         noCompress += 'wmlm'
     }
