@@ -157,7 +157,7 @@ tap 432 2840
 check_text "i.@" 5
 # A question mark in an address field should leave symbols available.
 tap 108 2840
-tap 432 2640
+tap 1152 2640
 tap 216 2228
 check_text "i.@?2" 5
 # Next word, chained acceptance, and word repeat without a trailing single delete.

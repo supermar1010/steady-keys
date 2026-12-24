@@ -47,8 +47,14 @@ public final class Variants {
             case "=" -> "≠≈≡≤≥";
             case "<" -> "←≤≪";
             case ">" -> "→≥≫";
-            case "/" -> "÷⁄";
+            case "/" -> "÷⁄\\";
             case "$" -> "€£¥¢₹";
+            case "€" -> "$£¥¢₹";
+            case "(" -> "[{<";
+            case ")" -> "]}>";
+            case "*" -> "×•";
+            case "√" -> "✓";
+            case "§" -> "¶©®™";
             case "%" -> "‰";
             case "!" -> "¡";
             case "?" -> "¿";

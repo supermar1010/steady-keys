@@ -20,13 +20,23 @@ public final class Board {
     }
 
     public static final String DELETE_WORD = "delete_word", SHIFT = "shift", DELETE = "delete", MODE = "mode",
-            EMOJI = "emoji", ENTER = "enter", MORE = "more";
+            EMOJI = "emoji", ENTER = "enter", MORE = "more", PAD = "pad";
     public static final Board LETTERS = new Board("qwertyuiop", "asdfghjkl", "zxcvbnm", SHIFT);
     public static final Board EMAIL = new Board("qwertyuiop", "asdfghjkl", "zxcvbnm", SHIFT, "_", "@");
     public static final Board PHONE = new Board(new String[][]{
             {"1","2","3",DELETE}, {"4","5","6","+"}, {"7","8","9","*"}, {"#","0",MODE,ENTER}});
-    public static final Board SYMBOLS = new Board("1234567890", "@#$%&-+()", "!?'/\":;", MORE);
-    public static final Board EXTRA = new Board("~`|•√π÷×¶∆", "£¢€¥^°={}","\\_<>[]*", MORE);
+    /** Matches the first symbol page of Gboard's German layout. */
+    public static final Board SYMBOLS = new Board("1234567890", "@#€_&-+()/", "*\"':;!?", MORE, ",", PAD);
+    public static final Board EXTRA = new Board("~`|•√π÷×¶∆", "£¢$¥^°={}","\\%<>[]§", MORE);
+    public static final Board NUMBERS = new Board(new String[][]{
+            {"+","1","2","3",DELETE}, {"-","4","5","6"," "}, {",","7","8","9","/"}, {MODE,MORE,"0",".",ENTER}});
+    /** The symbol pages up to 0.15.2. Only for drawing replays recorded on them. */
+    public static final Board OLD_SYMBOLS = new Board("1234567890", "@#$%&-+()", "!?'/\":;", MORE);
+    public static final Board OLD_EXTRA = new Board("~`|•√π÷×¶∆", "£¢€¥^°={}","\\_<>[]*", MORE);
+
+    /** Replays and exported rounds store the position in this list. Only ever append to it. */
+    public static final List<Board> LAYERS = List.of(LETTERS, OLD_SYMBOLS, OLD_EXTRA, SYMBOLS, EXTRA, NUMBERS);
+    public int layer() { return Math.max(0, LAYERS.indexOf(this)); }
 
     public final List<Key> keys;
     private final Point[] centers = new Point[26];

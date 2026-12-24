@@ -85,7 +85,7 @@ final class ReplayLog {
     void cancel() { current=null; }
     void start(Board board, boolean upper, long time,String[] visible) {
         if (armed && allowed) {
-            current = new Action(board==Board.SYMBOLS ? 1 : board==Board.EXTRA ? 2 : 0,upper,time,"");
+            current = new Action(board.layer(),upper,time,"");
             current.beforeChoices=current.choices=visible;
         }
     }
@@ -174,7 +174,7 @@ final class ReplayLog {
             List<Action> actions=new ArrayList<>();
             for (int i=0;i<n;i++) {
                 long down=in.readLong();
-                Action a=new Action(bounded(in,0,2),in.readBoolean(),down,in.readUTF());
+                Action a=new Action(bounded(in,0,Board.LAYERS.size()-1),in.readBoolean(),down,in.readUTF());
                 a.choices=new String[bounded(in,0,3)];
                 for (int j=0;j<a.choices.length;j++) a.choices[j]=in.readUTF();
                 a.legacy=version==1;
