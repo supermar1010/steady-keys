@@ -29,3 +29,13 @@ android {
         noCompress += 'wmlm'
     }
 }
+
+// The model has a non-commercial license, so it isn't in the repository.
+def germanModel = file('src/main/assets/de_context.wmlm')
+def checkGermanModel = tasks.register('checkGermanModel') {
+    doLast {
+        if (!germanModel.exists()) throw new GradleException(
+                'The German model is missing. Run ./tools/fetch-german once, then build again.')
+    }
+}
+tasks.named('preBuild') { dependsOn checkGermanModel }

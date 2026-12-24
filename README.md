@@ -19,11 +19,12 @@ I used these two gesture capturing methods to build up a library of many common 
 ## What it does
 
 - **Corrections that use context.** A small language model on the phone weighs where you touched against what makes sense in the sentence. It fixes several slips in one word, missing and stray spaces, and the previous word once the next one settles it: “were leaving” becomes “we’re leaving”, and “were you” stays.
+- **German and English at once.** There is no language key. The words you already typed decide what fits next, for taps, swipes and predictions, so “Ich habe das Meeting verschoben” just works. Type `fur`, `Strasse` or `haus` for “für”, “Straße” and “Haus”. A letter you hold for its umlaut stays exactly as you chose it.
 - **Easy to overrule.** Press backspace right after a correction to get back exactly what you typed.
 - **Keys that stay put.** Tap targets never move or resize behind your back.
 - **Private.** The app requests no permissions and has no internet access. What you type is never sent anywhere or used to learn about you. Nothing is saved unless you add it to **My words** or record it with the developer tools.
 
-This is experimental software. It only knows English and the QWERTY layout, and it isn’t ready for screen readers. It needs Android 12 or newer.
+This is experimental software. It knows German and English on a QWERTZ layout, and it isn’t ready for screen readers. It needs Android 12 or newer.
 
 ## Set it up
 
@@ -35,14 +36,14 @@ This is experimental software. It only knows English and the QWERTY layout, and 
 
 Open them from the app icon, from Android’s keyboard list, or from the gear above Q.
 
-**Autocorrection** has four levels. *Careful* only fixes clear typos. *Balanced* is the default. *Bold* suits fast typing, and changes more names and slang along the way. *Off* still shows suggestions above the keys. Add names and unusual words to **My words** to protect them at every level.
+**Autocorrection** has four levels. *Careful* only fixes clear typos. *Balanced* is the default. *Bold* suits fast typing, and changes more names and slang along the way. *Off* still shows suggestions above the keys. Add names and unusual words to **My words** to protect them at every level, with the capitals they need.
 
 **Developer tools** turns on the practice screen and typing games used to measure the keyboard.
 
 ## Typing tips
 
 - Hold the spacebar and drag to move the cursor.
-- Hold a letter for accents and digits.
+- Hold A, O, U or S for ä, ö, ü or ß. Hold any letter for its other accents and digits.
 - Hold backspace to delete whole words, or slide left from it to highlight several and lift to delete them.
 - Tap inside a word you swiped to see other choices for it.
 - Tap the smiley to browse or search emoji.
@@ -62,4 +63,6 @@ Turn on **Developer tools** in the settings first.
 
 Steady Keys is available under the [MIT License](LICENSE). The bundled language data has its own terms.
 
-The language model is the [WM Keyboard English model](https://huggingface.co/wasi-master/wmkeyboard-context-models) by Wasi Master (MIT). Spellings come from [SCOWL](https://wordlist.aspell.net/dicts/), and emoji names from [Unicode CLDR](https://github.com/unicode-org/cldr). Their licenses ship in the app under **Open-source licenses**.
+The English language model is the [WM Keyboard English model](https://huggingface.co/wasi-master/wmkeyboard-context-models) by Wasi Master (MIT). Spellings come from [SCOWL](https://wordlist.aspell.net/dicts/), and emoji names from [Unicode CLDR](https://github.com/unicode-org/cldr). German spellings come from [enz/german-wordlist](https://github.com/enz/german-wordlist) (CC0) and their frequencies from the [AOSP](https://android.googlesource.com/platform/packages/inputmethods/LatinIME/) word list (Apache 2.0). Their licenses ship in the app under **Open-source licenses**.
+
+**The German language model is not under the MIT License.** [wmkeyboard-context-de](https://huggingface.co/wasi-master/wmkeyboard-context-de), trained by saen1a, is licensed under [CC BY-NC 4.0](app/src/main/assets/WM-GERMAN-LICENSE.txt). It isn’t in this repository. `./tools/fetch-german` downloads it for a build, and an app that contains it may only be used and shared non-commercially.

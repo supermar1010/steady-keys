@@ -109,7 +109,7 @@ public final class SettingsActivity extends Activity {
 
         private String licenses() {
             StringBuilder all = new StringBuilder();
-            for (String name : new String[]{"WM", "SCOWL", "UNICODE"}) {
+            for (String name : new String[]{"WM", "WM-GERMAN", "SCOWL", "AOSP", "UNICODE"}) {
                 try (BufferedReader in = new BufferedReader(new InputStreamReader(
                         getActivity().getAssets().open(name + "-LICENSE.txt"), StandardCharsets.UTF_8))) {
                     if (all.length() > 0) all.append("\n\n———\n\n");

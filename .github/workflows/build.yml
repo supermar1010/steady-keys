@@ -32,6 +32,9 @@ jobs:
           distribution: temurin
           java-version: '21' # 17 splits joined emoji, unlike Android
 
+      - name: Fetch the German model
+        run: ./tools/fetch-german
+
       - name: Core tests
         run: ./tools/test
 
