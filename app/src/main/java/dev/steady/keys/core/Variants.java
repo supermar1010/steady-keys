@@ -15,6 +15,12 @@ public final class Variants {
         return col < 0 || key.length()!=1 ? "" : DIGITS[col];
     }
 
+    /** What the corner of a letter key promises: what a hold commits, then the digit if that is another one. */
+    public static String hint(String key, boolean upper) {
+        String umlaut = "aous".contains(key) ? forKey(key, upper, false).substring(0, 1) : "";
+        return umlaut + digit(key);
+    }
+
     public static String forKey(String key, boolean upper) { return forKey(key, upper, upper); }
 
     /** No word starts with ß, so only capitals throughout ask for ẞ. */

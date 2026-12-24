@@ -328,9 +328,11 @@ final class KeysView extends View {
                 icon.draw(c);
                 continue;
             }
-            if (recorder == null && key.row() == 0 && key.letter() && row >= 34*density) {
-                label(c, Variants.digit(value), x + wide - 10*density, y + Math.min(13*density, row*.21f),
-                        wide*.3f, Math.min(10, row*.19f/density), (secondary & 0xffffff) | 0x90000000, false);
+            if (recorder == null && key.letter() && row >= 34*density) {
+                String corner = Variants.hint(value, upper());
+                float half = corner.length() > 1 ? 14*density : 10*density;
+                label(c, corner, x + wide - half, y + Math.min(13*density, row*.21f),
+                        wide*.6f, Math.min(10, row*.19f/density), (secondary & 0xffffff) | 0x90000000, false);
             }
             if (PAD.equals(value)) {
                 float line = Math.min(8*density, row*.16f);

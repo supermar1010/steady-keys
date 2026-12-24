@@ -60,6 +60,8 @@ public final class BoardTest {
         }
         check(Variants.forKey("s", true, true).startsWith("ẞ"), "caps lock");
         check(Variants.forKey("o", false).startsWith("ö9") && Variants.forKey("u", false).startsWith("ü7"), "digits");
+        check(Variants.hint("u", false).equals("ü7") && Variants.hint("a", true).equals("Ä") &&
+                Variants.hint("z", false).equals("6") && Variants.hint("h", false).isEmpty(), "corners");
         for (char c = 'a'; c <= 'z'; c++) check(Board.kept(c) == (c != 'y' && c != 'z'), "moved " + c);
         check(Board.center('ü').equals(Board.center('u')) && Board.center('ß').equals(Board.center('s')), "one key each");
     }
