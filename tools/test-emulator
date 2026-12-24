@@ -1,0 +1,226 @@
+#!/bin/sh
+# The fixed coordinates below target the stock 1440x3120 Pixel 7 Pro API 35 AVD.
+set -eu
+cd "$(dirname "$0")/.."
+. ./tools/env.sh
+if ! adb -e emu avd name | tr -d '\r' | grep -qx SteadyTest; then
+    echo "Start the disposable SteadyTest AVD first (see README)." >&2
+    exit 1
+fi
+if ! adb -e shell wm size | grep -q 1440x3120; then
+    echo "The UI test needs the Pixel 7 Pro profile." >&2
+    exit 1
+fi
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+adb -e install -r app/build/outputs/apk/debug/app-debug.apk
+adb -e install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb -e shell settings put secure show_ime_with_hard_keyboard 1
+adb -e shell ime enable dev.steady.keys/.SteadyIme
+adb -e shell ime set dev.steady.keys/.SteadyIme
+adb -e shell am start -W -S -n dev.steady.keys.test/.EditorActivity
+sleep 1
+tap() { adb -e shell input tap "$1" "$2"; }
+trace_were() {
+    adb -e shell 'input motionevent DOWN 216 2228; input motionevent MOVE 360 2228; input motionevent MOVE 504 2228; input motionevent UP 360 2228'
+}
+check_text() {
+    sleep .6
+    adb -e shell uiautomator dump /sdcard/steady-ui.xml >/dev/null
+    adb -e exec-out cat /sdcard/steady-ui.xml | python3 -c '
+import sys
+import xml.etree.ElementTree as ET
+fields = [e.get("text") for e in ET.parse(sys.stdin).iter("node") if e.get("class")=="android.widget.EditText"]
+index = int(sys.argv[2])
+if len(fields) <= index or fields[index] != sys.argv[1]:
+    sys.exit(f"Field {index} expected {sys.argv[1]!r}, got {fields!r}")
+print("Verified", index, repr(fields[index]))' "$1" "${2:-0}"
+    adb -e shell rm /sdcard/steady-ui.xml
+}
+for attempt in 1 2 3 4 5; do
+    tap 500 246
+    sleep 1
+    if adb -e shell dumpsys input_method | grep -q 'mIsInputViewShown=true'; then break; fi
+done
+adb -e shell dumpsys input_method | grep -q 'mIsInputViewShown=true'
+trace_were
+check_text "They were"
+tap 1330 2640
+check_text "They "
+trace_were
+sleep .6
+tap 240 2040
+check_text "They we're"
+tap 216 2228
+check_text "They we'rew"
+# The logo and name share the normal spacebar hit target.
+tap 650 2844
+check_text "They we'rew "
+# NO_SUGGESTIONS is a chat field, not a password.
+tap 500 955
+sleep .5
+trace_were
+check_text "They were" 3
+# Search stays inside the keyboard. The emoji is the only insertion.
+tap 432 2840
+sleep .4
+tap 635 2035
+sleep .5
+# Type "ct", place the local caret between them, and insert "a".
+tap 576 2640
+tap 648 2228
+tap 225 1885
+tap 144 2434
+check_text "They were" 3
+tap 74 2040
+check_text "They were🐈" 3
+# Move two editor positions left across the cat and the last e, without a space.
+adb -e shell 'input motionevent DOWN 790 2840; sleep .55; input motionevent MOVE 710 2840; input motionevent UP 710 2840'
+sleep .3
+tap 216 2228
+check_text "They werwe🐈" 3
+tap 520 1220
+sleep .5
+trace_were
+check_text "They were" 4
+# A URI still emits the literal first key when dragged.
+tap 500 1490
+sleep .5
+trace_were
+check_text "w" 5
+# Revisit M-E-T after adding later words. Check the text before and after
+# explicitly choosing the new center candidate in the middle of a word.
+adb -e shell am start -W -S -n dev.steady.keys.test/.EditorActivity --ez edits true
+sleep 1
+tap 400 260
+sleep .6
+adb -e shell 'input motionevent DOWN 1152 2640; input motionevent MOVE 360 2228; input motionevent UP 648 2228'
+check_text "We met"
+adb -e shell 'input text %severy%sFriday; input keyevent 122 22 22 22 22'
+check_text "We met every Friday"
+tap 800 2040
+check_text "We meet every Friday"
+# Explicit tap corrections retain literal spelling until selected.
+adb -e shell input keyevent 123
+tap 720 2840
+tap 648 2228
+tap 360 2228
+tap 864 2434
+check_text "We meet every Friday teh"
+tap 800 2040
+check_text "We meet every Friday the"
+tap 1320 2640
+check_text "We meet every Friday th"
+# A fresh i becomes a pronoun on a boundary. Adjacent letters stay literal.
+tap 1320 2640
+tap 1320 2640
+tap 1080 2228
+tap 576 2434
+tap 780 2840
+tap 1080 2228
+tap 1152 2840
+check_text "We meet every Friday if I."
+# Email shortcuts, literal drag, and layout restored after symbols.
+tap 550 500
+sleep .4
+trace_were
+tap 288 2840
+tap 144 2434
+tap 108 2840
+tap 108 2840
+tap 432 2840
+tap 72 2228
+tap 1152 2840
+check_text "w_a@q." 1
+tap 350 740
+sleep .4
+tap 432 2840
+tap 240 2228
+tap 1008 2840
+tap 720 2434
+check_text "-1.5" 2
+tap 350 995
+sleep .4
+tap 1200 2640
+tap 720 2840
+check_text "90" 3
+tap 350 1200
+sleep .4
+tap 1260 2434
+tap 180 2228
+tap 540 2840
+check_text "+10" 4
+tap 350 1470
+sleep .4
+tap 1080 2228
+tap 1152 2840
+tap 432 2840
+check_text "i.@" 5
+# A question mark in an address field should leave symbols available.
+tap 108 2840
+tap 432 2640
+tap 216 2228
+check_text "i.@?2" 5
+# Next word, chained acceptance, and word repeat without a trailing single delete.
+adb -e shell am start -W -S -n dev.steady.keys.test/.EditorActivity --ez edits true
+sleep 1
+tap 400 260
+sleep 1
+tap 800 2040
+sleep .55
+tap 800 2040
+check_text "We have to"
+# Wait to add a space until a tap begins a new word.
+tap 720 2434
+tap 1224 2228
+check_text "We have to go"
+hold() {
+    adb -e shell "input motionevent DOWN $1 $2; sleep .48; input motionevent UP ${3:-$1} $2"
+}
+hold 1330 2640
+hold 1330 2640
+check_text "We have "
+# Overshoot the right boundary, reverse two steps on the same hold, then type.
+adb -e shell 'input motionevent DOWN 800 2840; sleep .50; input motionevent MOVE 1430 2840; input motionevent MOVE 1350 2840; input motionevent UP 1350 2840'
+tap 216 2228
+check_text "We havwe "
+adb -e shell input keyevent 123
+hold 72 2228
+hold 1368 2228
+hold 360 2228 504
+hold 648 2228 792
+hold 288 2840
+check_text "We havwe 10é™—"
+tap 432 2840
+sleep .4
+tap 635 2035
+sleep .5
+adb -e shell 'input motionevent DOWN 576 2640; input motionevent MOVE 144 2434; input motionevent UP 648 2228'
+check_text "We havwe 10é™—"
+# Another swipe followed immediately by Delete leaves the cat query intact.
+trace_were
+tap 1330 2640
+sleep .45
+tap 74 2040
+check_text "We havwe 10é™—🐈"
+# Switch from email to letters and back to the original layout.
+tap 550 500
+sleep .45
+tap 960 2840
+check_text ".com" 1
+tap 1360 2040
+tap 330 2540
+trace_were
+check_text ".com were" 1
+tap 1360 2040
+tap 700 2270
+tap 960 2840
+check_text ".com were.com" 1
+adb -e shell am start -W -S -n dev.steady.keys/.PracticeActivity
+sleep 1
+tap 710 890
+trace_were
+check_text "I think we're"
+# A real two-pointer chord through the practice view, plus the persistent caps setting.
+result=$(adb -e shell am instrument -w dev.steady.keys.test/.ShiftTest)
+echo "$result"
+echo "$result" | grep -q 'test=PASS'

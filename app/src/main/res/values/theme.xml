@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Steady Keys</string>
+    <string name="sentence_caps">Capitalize sentences</string>
+    <string name="search_emoji">Search emoji</string>
+    <string name="action_detail">Action %1$d of %2$d    ·    %3$d ms</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <style name="Theme.Steady" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:colorAccent">@color/key_accent</item>
+        <item name="android:windowLightStatusBar">@bool/light_keyboard</item>
+        <item name="android:windowLightNavigationBar">@bool/light_keyboard</item>
+        <item name="android:navigationBarColor">@color/panel</item>
+    </style>
+</resources>

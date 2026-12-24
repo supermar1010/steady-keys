@@ -1,0 +1,42 @@
+#!/bin/sh
+# Exercise the shared KeysView without entering samples in a real calibration run.
+set -eu
+cd "$(dirname "$0")/.."
+. ./tools/env.sh
+if ! adb -e emu avd name | tr -d '\r' | grep -qx SteadyTest ||
+   ! adb -e shell wm size | grep -q 1440x3120 ||
+   ! adb -e shell wm density | grep -q 560; then
+    echo "Start the disposable SteadyTest Pixel 7 Pro AVD." >&2
+    exit 1
+fi
+./gradlew :app:assembleDebug
+adb -e install -r app/build/outputs/apk/debug/app-debug.apk
+previous=$(adb -e shell settings get secure navigation_mode | tr -d '\r')
+restore_mode() {
+    if [ "$previous" = 0 ]; then
+        adb -e shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton
+    elif [ "$previous" = 1 ]; then
+        adb -e shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.twobutton
+    fi
+}
+trap restore_mode EXIT
+adb -e shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
+sleep 1
+adb -e shell am start -S -W -n dev.steady.keys/.PracticeActivity
+sleep 1
+check_foreground() {
+    adb -e shell dumpsys activity activities | grep -q 'ResumedActivity.*dev.steady.keys/.PracticeActivity'
+}
+check_foreground
+for coords in "1432 2310 920 2310" "7 2310 398 2310"; do
+    adb -e shell input swipe $coords 190
+    sleep .5
+    check_foreground || { echo "Unexpected Back from letter row" >&2; exit 1; }
+done
+adb -e shell input swipe 1432 550 920 550 190
+sleep .7
+if check_foreground; then
+    echo "System Back outside the board did not work" >&2
+    exit 1
+fi
+echo "Both keyboard edges kept the swipe, and Back still worked above the board."

@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+. ./tools/env.sh
+mkdir -p build/replay
+javac --release 17 -encoding UTF-8 -d build/replay app/src/main/java/dev/steady/keys/core/*.java tools/Replay.java
+exec python3 tools/calibration.py "$@"

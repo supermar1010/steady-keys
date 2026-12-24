@@ -1,0 +1,12 @@
+#!/bin/sh
+# Select a single physical USB device, never a running emulator.
+set -eu
+cd "$(dirname "$0")/.."
+. ./tools/env.sh
+if ! adb -d get-state >/dev/null; then
+    echo "Connect one phone with USB debugging enabled and approve this Mac on its screen." >&2
+    exit 1
+fi
+./gradlew :app:assembleDebug
+adb -d install -r app/build/outputs/apk/debug/app-debug.apk
+adb -d shell am start -W -n dev.steady.keys/.PracticeActivity

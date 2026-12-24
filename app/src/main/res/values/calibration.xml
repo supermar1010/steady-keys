@@ -1,0 +1,30 @@
+<resources>
+    <string name="use_tap_calibration">Use tap calibration</string>
+    <string name="tap_off">Using the default touch model. Saved rounds are unchanged.</string>
+    <string name="tap_waiting">Finish a Tap Routes round to personalize predictions. Key boundaries stay fixed.</string>
+    <plurals name="tap_on">
+        <item quantity="one">Using %1$d tap from completed Tap Routes rounds. Key boundaries stay fixed.</item>
+        <item quantity="other">Using %1$d taps from completed Tap Routes rounds. Key boundaries stay fixed.</item>
+    </plurals>
+    <string name="use_calibration">Use swipe calibration</string>
+    <string name="calibration_off">Using the default model. Saved swipes are unchanged.</string>
+    <plurals name="calibration_waiting">
+        <item quantity="one">Swipe at least %1$d word in either game to calibrate.</item>
+        <item quantity="other">Swipe at least %1$d words in either game to calibrate.</item>
+    </plurals>
+    <plurals name="calibration_on">
+        <item quantity="one">Using %1$d game swipe. Tap targets stay fixed.</item>
+        <item quantity="other">Using %1$d game swipes. Tap targets stay fixed.</item>
+    </plurals>
+    <plurals name="saved_rounds">
+        <item quantity="one">%1$d round</item>
+        <item quantity="other">%1$d rounds</item>
+    </plurals>
+    <plurals name="saved_swipes">
+        <item quantity="one">%1$d swipe saved</item>
+        <item quantity="other">%1$d swipes saved</item>
+    </plurals>
+    <string name="game_totals">%1$s  ·  %2$s</string>
+    <string name="crossing_progress">%1$s  ·  %2$d / %3$d</string>
+    <string name="crossing_sentence">%1$s\u0020\u0020·\u0020\u0020Sentence %2$d of %3$d</string>
+</resources>

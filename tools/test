@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+. ./tools/env.sh
+out=build/core-tests
+mkdir -p "$out"
+javac --release 17 -encoding UTF-8 -d "$out" app/src/main/java/dev/steady/keys/core/*.java tests/dev/steady/keys/core/*.java
+java -cp "$out" dev.steady.keys.core.DecoderTest "$@"
+java -cp "$out" dev.steady.keys.core.CrossingTest
+java -cp "$out" dev.steady.keys.core.SwipeProfileTest
+java -cp "$out" dev.steady.keys.core.SkyRoutesTest
+java -cp "$out" dev.steady.keys.core.TimingTest
+java -cp "$out" dev.steady.keys.core.EmojiCursorTest
+java -cp "$out" dev.steady.keys.core.RevisitTest
+java -cp "$out" dev.steady.keys.core.SwipeTrailTest
+java -cp "$out" dev.steady.keys.core.TapProfileTest

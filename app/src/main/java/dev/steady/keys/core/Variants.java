@@ -1,0 +1,66 @@
+package dev.steady.keys.core;
+
+import java.util.Locale;
+
+/** The first item is committed by holding and releasing without sliding. */
+public final class Variants {
+    private Variants() {}
+    private static final String[] DIGITS = {"1","2","3","4","5","6","7","8","9","0"};
+
+    public static String digit(String key) {
+        int col = "qwertyuiop".indexOf(key);
+        return col < 0 || key.length()!=1 ? "" : DIGITS[col];
+    }
+
+    public static String forKey(String key, boolean upper) {
+        String extras = switch (key) {
+            case "q" -> "θ";
+            case "w" -> "ωŵ";
+            case "e" -> "éèêëēėęε∈";
+            case "r" -> "®ρř√";
+            case "t" -> "™τ†";
+            case "y" -> "ýÿŷ¥";
+            case "u" -> "üúùûūůμ∪";
+            case "i" -> "íìîïīį∞∫";
+            case "o" -> "öóòôõøœō°";
+            case "p" -> "πφ¶∏";
+            case "a" -> "áàâäãåæāα∀";
+            case "s" -> "ßśšşσ∑§";
+            case "d" -> "δΔðđď∂°";
+            case "f" -> "ƒφ";
+            case "g" -> "γğ";
+            case "h" -> "ηħ";
+            case "j" -> "ĵ";
+            case "k" -> "κ≤≥";
+            case "l" -> "λłľ£";
+            case "z" -> "žźżζ";
+            case "x" -> "×÷χξ";
+            case "c" -> "çćč©¢";
+            case "v" -> "ν√∇";
+            case "b" -> "β•";
+            case "n" -> "ñńň∩";
+            case "m" -> "μ±∓";
+            case "." -> "…?!·°";
+            case "," -> "—–'’“”";
+            case "-" -> "—–−±";
+            case "+" -> "±∓";
+            case "=" -> "≠≈≡≤≥";
+            case "<" -> "←≤≪";
+            case ">" -> "→≥≫";
+            case "/" -> "÷⁄";
+            case "$" -> "€£¥¢₹";
+            case "%" -> "‰";
+            case "!" -> "¡";
+            case "?" -> "¿";
+            case "'" -> "’‘′";
+            case "\"" -> "“”″";
+            case "0" -> "°⁰";
+            case "1" -> "¹½⅓¼";
+            case "2" -> "²⅔";
+            case "3" -> "³¾";
+            default -> "";
+        };
+        if (upper) extras = extras.replace('ß','ẞ').replace("δΔ","Δ").toUpperCase(Locale.ROOT);
+        return digit(key) + extras;
+    }
+}

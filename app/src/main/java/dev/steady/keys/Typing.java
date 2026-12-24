@@ -1,0 +1,658 @@
+package dev.steady.keys;
+
+import android.content.Context;
+import android.content.res.AssetManager;
+import android.os.*;
+import android.view.*;
+import android.view.inputmethod.*;
+import dev.steady.keys.core.Board;
+import dev.steady.keys.core.TextEdits;
+import dev.steady.keys.core.TapRun;
+import dev.steady.keys.core.TapProfile;
+import dev.steady.keys.core.EditorContext;
+import dev.steady.keys.core.EditorContext.Word;
+import dev.steady.keys.core.SwipeHistory;
+import dev.steady.keys.core.CursorDrag;
+import dev.steady.keys.core.ShiftState;
+import dev.steady.keys.core.Decoder;
+import dev.steady.keys.core.SwipeProfile;
+import dev.steady.keys.core.Swipe;
+import java.io.IOException;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.function.Supplier;
+
+/** Owns one editor session. Only the main thread reads or writes the editor. */
+final class Typing implements KeysView.Listener {
+    private record Offer(EditorContext at, Word word, Swipe stroke, String[] choices, Word joined, int joinIndex) {
+        Offer(EditorContext at, Word word, Swipe stroke, String[] choices) {
+            this(at,word,stroke,choices,null,-1);
+        }
+    }
+    private final SwipeHistory history = new SwipeHistory();
+    private volatile int revision;
+    private final Runnable inspect = this::inspectWord;
+    private boolean active;
+    private final Supplier<InputConnection> connection;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ArrayDeque<Runnable> pending = new ArrayDeque<>();
+    private final boolean practice;
+    private final CrossingFile crossing;
+    final EmojiKeyboard view;
+    private final KeysView keys;
+    private Decoder decoder; // worker only
+    private boolean busy, privateField, unavailable;
+    private int generation, action;
+    private Offer offer;
+    private final TextEdits.Pending edits = new TextEdits.Pending();
+    private EditorContext pendingI, confirmed;
+    private final TapRun run = new TapRun();
+    private boolean allowReplay;
+    private Runnable submitSentence;
+    private final EditorMotion motion = new EditorMotion();
+    private Board automaticLayout;
+    private String caption;
+    private boolean restrictedDefault, secure;
+    private String idle = "";
+
+    Typing(Context context, Supplier<InputConnection> connection, Runnable switchKeyboard, boolean practice) {
+        this.connection = connection;
+        this.practice = practice;
+        crossing = new CrossingFile(context);
+        keys = new KeysView(context, this, practice);
+        AssetManager assets = context.getAssets();
+        worker.execute(() -> {
+            try {
+                decoder = new Decoder(assets.open("en_context.wmlm"), assets.open("english.txt"));
+                decoder.prepare("");
+            } catch (IOException ex) {
+                main.post(() -> {
+                    unavailable = true;
+                    clearStrip();
+                });
+            }
+        });
+        view = new EmojiKeyboard(context, keys, this::commitKey, switchKeyboard, this::capsChanged, this::applyLayout, this::enqueue);
+    }
+
+    void start(Board layout, boolean restricted, int action, String caption) {
+        start(layout, restricted, action, caption, false, -1, -1, true);
+    }
+
+    void start(Board layout, boolean restricted, int action, String caption, boolean secure, int start, int end, boolean allowReplay) {
+        this.allowReplay=allowReplay && !secure && !restricted;
+        automaticLayout = layout;
+        restrictedDefault = restricted;
+        this.secure = secure;
+        this.action = action;
+        this.caption = caption;
+        motion.selection(start,end);
+        applyLayout(null);
+    }
+
+    void startSentence(Runnable submit) {
+        start(Board.LETTERS,false,EditorInfo.IME_ACTION_NEXT,"Next",false,-1,-1,false);
+        submitSentence=submit;
+        keys.log.startSentence();
+        keys.configure(Board.LETTERS,false,"Next",false);
+        view.reset(false,false);
+        refreshCaps();
+        selectionChanged();
+    }
+
+    void afterInput(Runnable callback) { enqueue(callback); }
+
+    TapCapture.Segment segment() {
+        return new TapCapture.Segment(keys.columnPixels(),keys.rowPixels(),
+                KeyboardSettings.correction(keys.getContext()),keys.log.sentence());
+    }
+
+    private void applyLayout(Board override) {
+        finish();
+        active = true;
+        Board layout = override == null ? automaticLayout : override;
+        boolean restricted = secure || (override == null ? restrictedDefault : override != Board.LETTERS);
+        boolean button = restrictedDefault || override != null;
+        privateField = restricted;
+        if (!restricted) {
+            refreshWords();
+            refreshTapProfile();
+            CrossingFile.IO.execute(crossing::profile);
+        }
+        idle = practice ? "Swipe a word or tap to type" : restricted ? "Tap only" : "";
+        keys.log.allowed = allowReplay && !restricted && !button;
+        keys.log.sync(keys.getContext());
+        keys.configure(layout, !restricted, caption, button);
+        view.reset(!restricted, button);
+        clearStrip();
+        refreshCaps();
+        selectionChanged();
+    }
+
+    private void capsChanged() {
+        refreshCaps();
+        if (offer != null && offer.word.value().isEmpty()) {
+            clearStrip();
+            selectionChanged();
+        }
+    }
+
+    private boolean capsEnabled() {
+        return !privateField && KeyboardSettings.sentenceCaps(keys.getContext());
+    }
+
+    private boolean sentenceStart(InputConnection ic) {
+        if (ic == null || !capsEnabled()) return false;
+        CharSequence before = ic.getTextBeforeCursor(64, 0);
+        return before != null && ShiftState.sentenceStart(before, false);
+    }
+
+    void refreshCaps() {
+        keys.setAutomatic(sentenceStart(connection.get()));
+    }
+
+    void refreshTapProfile() {
+        if (privateField || !active) return;
+        Future<TapProfile> fitted=CrossingFile.IO.submit(crossing::tapProfile);
+        worker.execute(() -> {
+            if (decoder==null) return;
+            try { decoder.setTapProfile(fitted.get()); }
+            catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
+            catch (ExecutionException ex) { decoder.setTapProfile(TapProfile.GENERIC); }
+        });
+    }
+
+    void refreshWords() {
+        Set<String> words = MyWords.read(view.getContext());
+        worker.execute(() -> { if (decoder != null) decoder.setPersonalWords(words); });
+    }
+
+    void resumeReplay() {
+        if (!active) return;
+        keys.log.sync(keys.getContext());
+        view.reset(!privateField, restrictedDefault);
+    }
+
+    void stopReplay() {
+        if (keys.log.armed) {
+            keys.log.stop();
+            view.reset(!privateField, restrictedDefault);
+        }
+    }
+
+    void finish() {
+        submitSentence=null;
+        generation++;
+        busy = false;
+        pending.clear();
+        active = false;
+        pendingI = null;
+        confirmed = null;
+        motion.finish();
+        keys.log.stop();
+        keys.log.allowed=false;
+        run.clear();
+        history.clear();
+        edits.clear();
+        cancelSuggestions();
+        view.reset(false, false);
+        keys.show("");
+        worker.execute(() -> { if (decoder != null) decoder.clearContext(); });
+    }
+
+    void close() {
+        finish();
+        worker.shutdown();
+    }
+
+    private void cancelSuggestions() {
+        main.removeCallbacks(inspect);
+        revision++;
+        offer = null;
+    }
+
+    private void clearStrip() {
+        cancelSuggestions();
+        keys.show(unavailable ? "Swipe unavailable · tap to type" : idle);
+    }
+
+    // Serialize taps behind a pending gesture so rapid typing preserves order.
+    private void enqueue(Runnable action) {
+        if (busy) pending.add(action);
+        else action.run();
+    }
+
+    private EditorContext cursor(InputConnection ic) {
+        return privateField ? null : editingWindow(ic);
+    }
+
+    private EditorContext editingWindow(InputConnection ic) {
+        if (secure || ic == null) return null;
+        SurroundingText text = ic.getSurroundingText(256, 128, 0);
+        if (text == null) return null;
+        int a = Math.min(text.getSelectionStart(), text.getSelectionEnd());
+        int b = Math.max(text.getSelectionStart(), text.getSelectionEnd());
+        CharSequence s = text.getText();
+        if (a < 0 || b > s.length() || b-a > 128) return null;
+        return new EditorContext(s.toString(), text.getOffset(), a, b);
+    }
+
+    void selectionChanged(int start, int end) {
+        motion.selection(start,end);
+        selectionChanged();
+    }
+
+    void selectionChanged() {
+        if (privateField || !active) return;
+        main.removeCallbacks(inspect);
+        // Keep next-word predictions from flashing between repeated deletions.
+        // The game owns a synchronous local editor. Start ranking on the next
+        // loop turn instead of waiting for a host app to confirm selection.
+        main.postDelayed(inspect, keys.repeatingDelete() ? 270 : submitSentence!=null ? 0 : 65);
+    }
+
+    private void inspectWord() {
+        if (busy || privateField || !active) return;
+        InputConnection ic = connection.get();
+        EditorContext at = cursor(ic);
+        edits.verify(at);
+        run.verify(at);
+        if (pendingI != null && !pendingI.equals(at)) pendingI = null;
+        if (at == null) { clearStrip(); return; }
+        keys.setAutomatic(capsEnabled() && ShiftState.sentenceStart(at.before(), false));
+        if (offer != null && offer.at.equals(at)) return;
+        clearStrip();
+        history.verify(at);
+        if (!at.equals(confirmed)) confirmed = null;
+        boolean next = at.collapsed() && (at.end() == at.text().length() ||
+                Character.isWhitespace(at.text().charAt(at.end()))) &&
+                (confirmed != null || at.start() == 0 || Character.isWhitespace(at.text().charAt(at.start()-1)) ||
+                        ".!?,:;".indexOf(at.text().charAt(at.start()-1)) >= 0);
+        Word typed = run.word(at);
+        Word word = next ? new Word(at.start(),at.start(),"") :
+                typed!=null && typed.value().contains(".") ? typed : at.word();
+        if (word == null) return;
+        boolean capitalize = next && capsEnabled() && ShiftState.sentenceStart(at.before(),true);
+        Swipe saved = next ? null : history.get(at, word);
+        Word pair = next || saved!=null ? null : run.pair(at);
+        var points=run.touches(word,pair);
+        String left = at.text().substring(0, word.from());
+        String right = at.text().substring(word.to());
+        int request = revision;
+        worker.execute(() -> {
+            if (request != revision || decoder == null) return;
+            String[] alternatives;
+            int joinIndex=-1;
+            if (next) {
+                alternatives = decoder.nextWords(left, () -> request != revision);
+                for (int i=0; i<alternatives.length; i++)
+                    alternatives[i] = ShiftState.applyWord(alternatives[i], ShiftState.Mode.AUTO, capitalize);
+            } else if (saved != null) {
+                alternatives = decoder.revisit(saved, left, right, () -> revision != request).stream()
+                        .map(c -> word.matchCase(c.word())).toArray(String[]::new);
+            } else {
+                var ordinary=decoder.rankTaps(word.value(),left,points.tail());
+                List<String> slots=new ArrayList<>();
+                for (String w:ordinary.choices()) slots.add(word.matchCase(w));
+                if (pair!=null) {
+                    var join=decoder.rankTaps(pair.value(),at.text().substring(0,pair.from()),points.pair());
+                    if (!join.choices().isEmpty()) {
+                        joinIndex=join.minimumLevel()<=3 && ordinary.minimumLevel()>join.minimumLevel()
+                                ? 0 : Math.min(2,slots.size());
+                        slots.add(joinIndex,pair.matchCase(join.choices().get(0)));
+                    }
+                }
+                alternatives=slots.stream().limit(3).toArray(String[]::new);
+            }
+            int merge=joinIndex;
+            main.post(() -> {
+                if (request != revision || connection.get() != ic || !at.equals(cursor(ic))) return;
+                if (alternatives.length > 0) {
+                    offer = new Offer(at, word, saved, alternatives,pair,merge);
+                    keys.show("", alternatives);
+                }
+            });
+        });
+    }
+
+    @Override public void startStroke() {
+        if (busy || privateField || view.currentQuery() != null) return;
+        EditorContext at = cursor(connection.get());
+        edits.clear();
+        cancelSuggestions();
+        if (at != null) worker.execute(() -> { if (decoder != null) decoder.prepare(at.before()); });
+    }
+
+    @Override public void swipe(Swipe stroke, ShiftState.Mode mode) {
+        if (privateField) return;
+        ReplayLog.Action trace=keys.actionRecord;
+        EmojiKeyboard.Query query = view.currentQuery();
+        enqueue(() -> {
+            // Bind the destination on lift. A closed or replaced search can
+            // discard a result, but can never redirect it to the editor.
+            if (query != null && !view.inSearch(query.session())) return;
+            EmojiKeyboard.Query search = query == null ? null : view.currentQuery();
+            InputConnection ic = search == null ? connection.get() : null;
+            if (ic == null && search == null) return;
+            EditorContext at = cursor(ic);
+            String left = search != null ? search.before() : at == null ? "" : at.before();
+            int token = generation;
+            busy = true;
+            if (search == null) {
+                keys.log.target(trace);
+                run.clear();
+                cancelSuggestions();
+                keys.show("…");
+            }
+            Future<SwipeProfile> profile = CrossingFile.IO.submit(crossing::profile);
+            worker.execute(() -> {
+                if (decoder != null) decoder.setProfile(awaitProfile(profile));
+                List<Decoder.Choice> result = decoder == null ? List.of() : decoder.decode(stroke, left, true);
+                main.post(() -> {
+                    if (generation != token) return;
+                    if (search != null) view.insertQuery(search, result);
+                    else if (connection.get() == ic && Objects.equals(at, cursor(ic))) {
+                        if (trace!=null) {
+                            trace.label=result.isEmpty() ? "Swipe  ·  No match" : "Swipe  ·  "+result.get(0).word();
+                            trace.choices=result.stream().map(Decoder.Choice::word).toArray(String[]::new);
+                        }
+                        if (result.isEmpty()) keys.show(unavailable ?
+                                "Swipe unavailable · tap to type" : "No match · try again");
+                        else insert(ic, at, result, mode, stroke);
+                    } else clearStrip();
+                    drain();
+                });
+            });
+        });
+    }
+
+    private void drain() {
+        busy=false;
+        while (!busy && !pending.isEmpty()) pending.removeFirst().run();
+    }
+
+    private static SwipeProfile awaitProfile(Future<SwipeProfile> profile) {
+        try {
+            return profile.get();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        } catch (ExecutionException ignored) {
+            // A failed calibration read must leave regular swipe typing usable.
+        }
+        return SwipeProfile.GENERIC;
+    }
+
+    private void insert(InputConnection ic, EditorContext at, List<Decoder.Choice> result, ShiftState.Mode mode, Swipe stroke) {
+        boolean capitalize = capsEnabled() && ShiftState.sentenceStart(at == null ? "" : at.before(), true);
+        String prefix = TextEdits.prefix(at);
+        String[] words = new String[result.size()];
+        for (int i = 0; i < words.length; i++) {
+            words[i] = ShiftState.applyWord(result.get(i).word(), mode, capitalize);
+        }
+        // The successful swipe supplies its own word boundary. Undo still
+        // removes only that swipe and its space.
+        if (!prefix.isEmpty()) finishPronoun(ic, at);
+        else pendingI = null;
+        if (ic.commitText(prefix + words[0], 1)) {
+            keys.setAutomatic(false);
+            keys.log.edit(0,0,prefix+words[0]);
+            if (at != null) history.edit(at.absolute(at.start()), at.absolute(at.end()), prefix.length()+words[0].length());
+            EditorContext after = cursor(ic);
+            edits.swiped(after, prefix + words[0], "");
+            if (edits.active()) {
+                int from = after.start() - words[0].length();
+                Word word = new Word(from, after.start(), words[0]);
+                history.remember(after.absolute(from), words[0], stroke);
+                offer = new Offer(after, word, stroke, words);
+                keys.show("", words);
+                return;
+            }
+        }
+        clearStrip();
+    }
+
+    @Override public void choose(int index) {
+        InputConnection ic = connection.get();
+        keys.log.target(keys.actionRecord);
+        Offer choice = offer;
+        clearStrip();
+        if (choice == null || index < 0 || index >= choice.choices.length || !choice.at.equals(cursor(ic))) return;
+        pendingI = null;
+        edits.clear();
+        run.clear();
+        Word word = index==choice.joinIndex ? choice.joined : choice.word;
+        String selected = choice.choices[index];
+        if (word.value().isEmpty()) {
+            if (!literal(ic, TextEdits.prefix(choice.at) + selected)) return;
+        } else if (!word.value().equals(selected)) {
+            replace(ic, choice.at, word.from(), word.to(), selected, choice.stroke);
+        }
+        EditorContext after = cursor(ic);
+        if (after != null && after.before().endsWith(selected)) {
+            confirmed = after;
+            if (word.value().isEmpty()) edits.prediction(after);
+        }
+        selectionChanged();
+    }
+
+    private void replace(InputConnection ic, EditorContext at, int from, int to, String replacement, Swipe stroke) {
+        int start = at.absolute(from), end = at.absolute(to);
+        ic.beginBatchEdit();
+        try {
+            if (start >= 0) {
+                if (!ic.setSelection(start, end)) return;
+            } else if (at.collapsed()) {
+                if (!ic.deleteSurroundingText(at.start()-from, to-at.end())) return;
+            } else if (from != at.start() || to != at.end()) return;
+            if (!ic.commitText(replacement, 1)) return;
+            keys.log.edit(at.start()-from,to-at.end(),replacement);
+            history.edit(start, end, replacement.length());
+            history.remember(start, replacement, stroke);
+        } finally { ic.endBatchEdit(); }
+    }
+
+    // Keep the tap literal until a separator arrives. Never scan back through
+    // old text or change an i after a cursor move or an editor-side edit.
+    private void finishPronoun(InputConnection ic, EditorContext at) {
+        EditorContext typed = pendingI;
+        pendingI = null;
+        if (typed != null && typed.equals(at))
+            replace(ic, at, at.start()-1, at.start(), "I", null);
+    }
+
+    private boolean literal(InputConnection ic, String value) {
+        EditorContext at = history.isEmpty() && !edits.active() ? null : cursor(ic);
+        value = edits.tap(at, value);
+        if (!ic.commitText(value, 1)) return false;
+        keys.log.edit(0,0,value);
+        if (at != null) history.edit(at.absolute(at.start()), at.absolute(at.end()), value.length());
+        return true;
+    }
+
+    private static void keyEvent(InputConnection ic, int code) {
+        ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        ic.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+    }
+
+    @Override public void tap(String key, ShiftState.Mode mode, Board.Point point) {
+        EmojiKeyboard.Query query = view.currentQuery();
+        if (query != null) {
+            enqueue(() -> { if (view.inSearch(query.session())) view.consume(key); });
+            return;
+        }
+        if (submitSentence!=null && Board.ENTER.equals(key)) {
+            submitSentence.run();
+            return;
+        }
+        if (view.consume(key)) return;
+        ReplayLog.Action trace=Board.DELETE_WORD.equals(key) ? keys.log.current() : keys.actionRecord;
+        if (key.length() == 1 && key.charAt(0) >= 'a' && key.charAt(0) <= 'z') {
+            enqueue(() -> {
+                InputConnection ic = connection.get();
+                if (ic == null) return;
+                keys.log.target(trace);
+                pendingI = null;
+                String value = ShiftState.apply(key, mode, mode == ShiftState.Mode.AUTO && sentenceStart(ic));
+                EditorContext before=cursor(ic);
+                if (literal(ic,value) && !privateField) {
+                    EditorContext after=cursor(ic);
+                    run.tapped(before,after,value,point);
+                    if (mode==ShiftState.Mode.AUTO && value.equals("i") && after!=null && after.isolatedI())
+                        pendingI=after;
+                }
+                keys.setAutomatic(false);
+                clearStrip();
+                selectionChanged();
+            });
+        } else commitKey(key,trace,point);
+    }
+
+    @Override public void beginCursor() {
+        motion.begin(keys.getContext(), connection.get(), secure);
+    }
+
+    @Override public void endCursor() { motion.finish(); }
+
+    @Override public void cursor(CursorDrag.Direction direction, int count) {
+        ReplayLog.Action trace=keys.log.current();
+        enqueue(() -> {
+            keys.log.target(trace);
+            InputConnection ic = connection.get();
+            if (ic == null) return;
+            pendingI = confirmed = null;
+            run.clear();
+            edits.clear();
+            clearStrip();
+            EditorContext before=editingWindow(ic);
+            motion.move(ic,before,direction,count);
+            if (trace!=null && before!=null && before.offset()>=0) {
+                EditorContext after=cursor(ic);
+                if (after!=null && after.offset()>=0)
+                    keys.log.move(after.absolute(after.start())-before.absolute(before.start()));
+            }
+            selectionChanged();
+        });
+    }
+
+    private void backspace(InputConnection ic, boolean byWord) {
+        EditorContext at = byWord || edits.active() || keys.log.armed ? editingWindow(ic) : null;
+        TextEdits.Range range = edits.backspace(at, byWord);
+        if (range != null) {
+            if (range.from() == range.to()) return;
+            if (!byWord) replace(ic, at, range.from(), range.to(), "", null);
+            else if (!at.collapsed()) literal(ic, "");
+            else if (ic.deleteSurroundingText(at.start()-range.from(),0)) {
+                keys.log.edit(at.start()-range.from(),0,"");
+                history.edit(at.absolute(range.from()),at.absolute(at.start()),0);
+            }
+        } else if (byWord) {
+            // The host handles word deletion when the editor hides its text.
+            long now = SystemClock.uptimeMillis();
+            for (int action : new int[]{KeyEvent.ACTION_DOWN,KeyEvent.ACTION_UP})
+                ic.sendKeyEvent(new KeyEvent(now,now,action,KeyEvent.KEYCODE_DEL,0,KeyEvent.META_CTRL_ON));
+        } else {
+            if (keys.log.armed && at!=null && at.collapsed()) {
+                int start=TextEdits.move(at.text(),at.start(),at.end(),CursorDrag.Direction.LEFT,1);
+                keys.log.edit(at.start()-start,0,"");
+            }
+            keyEvent(ic, KeyEvent.KEYCODE_DEL);
+        }
+    }
+
+    private void commitKey(String key) { commitKey(key,null,null); }
+
+    private void commitKey(String key, ReplayLog.Action trace,Board.Point point) {
+        enqueue(() -> {
+            InputConnection ic=connection.get();
+            if (ic==null) return;
+            keys.log.target(trace);
+            boolean deleted=Board.DELETE.equals(key);
+            boolean separator=key.length()==1 && " .!?;:,".contains(key);
+            EditorContext at=separator || "'’".contains(key) || run.canUndo() ? cursor(ic) : null;
+            if (deleted) {
+                Word undo=run.undo(at);
+                if (undo!=null) {
+                    replace(ic,at,undo.from(),undo.to(),undo.value(),null);
+                    if (trace!=null) trace.label="Undo correction";
+                    run.clear();
+                    edited();
+                    return;
+                }
+            }
+            if (pendingI!=null) {
+                if (Board.ENTER.equals(key) || EditorContext.endsPronoun(key.codePointAt(0)))
+                    finishPronoun(ic,cursor(ic));
+                else pendingI=null;
+            }
+            Word word=separator ? run.word(at) : null;
+            Word pair=separator ? run.pair(at) : null;
+            int level=word==null && pair==null ? 0 : KeyboardSettings.correction(keys.getContext());
+            if (level>0 && !privateField && !restrictedDefault && (word==null || !word.value().endsWith("'"))) {
+                correct(ic,at,word,pair,key,level,trace,point);
+                return;
+            }
+            boolean part=key.equals(" ") || key.equals(".") || key.equals("'") || key.equals("’");
+            if (!part) run.clear();
+            switch (key) {
+                case Board.DELETE_WORD, Board.DELETE -> backspace(ic,Board.DELETE_WORD.equals(key));
+                case Board.ENTER -> {
+                    edits.clear();
+                    if (action==EditorInfo.IME_ACTION_NONE || action==EditorInfo.IME_ACTION_UNSPECIFIED ||
+                            !ic.performEditorAction(action)) literal(ic,"\n");
+                }
+                default -> {
+                    if (literal(ic,key) && part && !privateField) {
+                        EditorContext after=cursor(ic);
+                        if (key.equals(".") && at!=null && (at.equals(confirmed) ||
+                                offer!=null && offer.stroke!=null && at.equals(offer.at)) &&
+                                at.word()!=null && at.word().to()==at.start())
+                            run.periodAfter(after,at.word().value(),point);
+                        else run.tapped(at,after,key,point);
+                    }
+                }
+            }
+            edited();
+        });
+    }
+
+    private void edited() {
+        clearStrip();
+        refreshCaps();
+        selectionChanged();
+    }
+
+    // Decode on the same worker as swipes, including when space arrives before the strip.
+    private void correct(InputConnection ic, EditorContext at, Word tail, Word pair, String separator,
+                         int level, ReplayLog.Action trace, Board.Point point) {
+        var points=run.touches(tail,pair);
+        int token=generation;
+        busy=true;
+        cancelSuggestions();
+        worker.execute(() -> {
+            var decision=TapRun.decide(decoder,at,tail,pair,level,points);
+            Word word=decision.word();
+            String candidate=decision.candidate();
+            main.post(() -> {
+                if (token!=generation) return;
+                if (ic==connection.get() && at.equals(cursor(ic))) {
+                    if (candidate!=null) {
+                        String result=word.matchCase(candidate);
+                        replace(ic,at,word.from(),word.to(),result+separator,null);
+                        run.corrected(cursor(ic),word.value(),result+separator,point);
+                        if (trace!=null) {
+                            trace.label=word.value()+" → "+result;
+                            trace.choices=decision.ranked().choices().toArray(new String[0]);
+                        }
+                    } else {
+                        literal(ic,separator);
+                        if (separator.equals(".") || separator.equals(" ")) run.tapped(at,cursor(ic),separator,point);
+                        else run.clear();
+                    }
+                } else run.clear();
+                edited();
+                drain();
+            });
+        });
+    }
+}

@@ -1,0 +1,38 @@
+package dev.steady.keys;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+
+final class KeyboardSettings {
+    private static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences("keyboard", Context.MODE_PRIVATE);
+    }
+    static int correction(Context context) {
+        return prefs(context).getInt("tap_correction", 2);
+    }
+    static void correction(Context context, int level) {
+        prefs(context).edit().putInt("tap_correction", level).apply();
+    }
+    static boolean sentenceCaps(Context context) {
+        return prefs(context).getBoolean("sentence_caps", true);
+    }
+    static void sentenceCaps(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("sentence_caps", enabled).apply();
+    }
+    static boolean snapshots(Context context) {
+        return prefs(context).getBoolean("developer_snapshots", false);
+    }
+    static void snapshots(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("developer_snapshots", enabled).apply();
+    }
+    static int bufferLength(Context context) {
+        return switch (prefs(context).getInt("snapshot_length", 100)) {
+            case 50 -> 50;
+            case 200 -> 200;
+            default -> 100;
+        };
+    }
+    static void bufferLength(Context context, int count) {
+        prefs(context).edit().putInt("snapshot_length", count).apply();
+    }
+}

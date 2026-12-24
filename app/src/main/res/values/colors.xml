@@ -1,0 +1,23 @@
+<resources>
+    <color name="panel">#E4E7F0</color>
+    <color name="key_surface">#FFFFFF</color>
+    <color name="key_function">#CDD3E3</color>
+    <color name="key_down">#BCB8FC</color>
+    <color name="key_ink">#1C2337</color>
+    <color name="key_secondary">#515C76</color>
+    <color name="key_accent">#5049BD</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="key_divider">#C1C7D7</color>
+    <color name="switch_off">#737C91</color>
+    <color name="key_brand">#D0D0D0</color>
+    <color name="key_icon">#6A7080</color>
+    <color name="trail">#BB6155ED</color>
+    <color name="page">#F7F8FC</color>
+    <color name="tint">#E8E7FC</color>
+    <color name="success">#087061</color>
+    <color name="hint_done">#79859A</color>
+    <color name="warn">#97400E</color>
+    <color name="success_bg">#D9F5EC</color>
+    <color name="warn_bg">#FFEBD9</color>
+    <bool name="light_keyboard">true</bool>
+</resources>
