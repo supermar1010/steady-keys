@@ -225,6 +225,8 @@ result=$(adb -e shell am instrument -w $STEADY_APP_ID.test/dev.steady.keys.test.
 echo "$result"
 echo "$result" | grep -q 'test=PASS'
 # Slides from backspace into a separate editor app: highlight, delete, cancel and stale text.
+# Stopping the app above made Android select another keyboard.
+adb -e shell ime set $STEADY_APP_ID/dev.steady.keys.SteadyIme
 result=$(adb -e shell am instrument -w $STEADY_APP_ID.test/dev.steady.keys.test.SlideTest)
 echo "$result"
 echo "$result" | grep -q 'test=PASS'
