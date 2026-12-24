@@ -17,7 +17,7 @@ This is experimental software. It only knows English and the QWERTY layout, and 
 
 ## Set it up
 
-1. Install the app. There is no packaged release yet, so for now [build it from source](docs/DEVELOPING.md#install-a-development-build).
+1. On your phone, download the `.apk` file from the [latest release](https://github.com/trbabb/steady-keys/releases/latest) and open it. Android asks you to allow installs from your browser the first time. You can also [build it from source](docs/DEVELOPING.md#install-a-development-build).
 2. Open **Steady Keys** and tap **Turn on Steady Keys**. Android warns that a keyboard can see what you type. It shows this for every keyboard you add.
 3. Go back and tap **Switch to Steady Keys**.
 
@@ -41,6 +41,8 @@ Open them from the app icon, from Android’s keyboard list, or from the gear ab
 
 [Developing](docs/DEVELOPING.md) explains how to build the app, how it decides on a correction, and how to test a change against recorded and simulated typing. [Releasing](docs/RELEASING.md) covers signed builds.
 
-## Credits
+## License and credits
+
+Steady Keys is available under the [MIT License](LICENSE). The bundled language data has its own terms.
 
 The language model is the [WM Keyboard English model](https://huggingface.co/wasi-master/wmkeyboard-context-models) by Wasi Master (MIT). Spellings come from [SCOWL](https://wordlist.aspell.net/dicts/), and emoji names from [Unicode CLDR](https://github.com/unicode-org/cldr). Their licenses ship in the app under **Open-source licenses**.

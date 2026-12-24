@@ -2,11 +2,6 @@ plugins {
     id 'com.android.application' version '8.9.2'
 }
 
-// Release signing details stay out of the repository. See docs/RELEASING.md.
-def signing = new Properties()
-def signingFile = rootProject.file('keystore.properties')
-if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
-
 android {
     namespace 'dev.steady.keys'
     compileSdk 35
@@ -17,22 +12,6 @@ android {
         targetSdk 35
         versionCode 21
         versionName "0.15.0"
-    }
-
-    signingConfigs {
-        if (signingFile.exists()) release {
-            storeFile rootProject.file(signing.storeFile)
-            storePassword signing.storePassword
-            keyAlias signing.keyAlias
-            keyPassword signing.keyPassword
-        }
-    }
-    buildTypes {
-        release {
-            signingConfig signingConfigs.findByName('release')
-            // Every library is the platform's own, so there is nothing for R8 to strip.
-            minifyEnabled false
-        }
     }
 
     buildFeatures { buildConfig = true }

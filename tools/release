@@ -1,0 +1,29 @@
+#!/bin/sh
+# Build and sign the APK for a public release. The signing tools ask for the password themselves.
+set -eu
+cd "$(dirname "$0")/.."
+. ./tools/env.sh
+key=${STEADY_KEYSTORE:-$HOME/steady-keys.jks}
+bin=$ANDROID_HOME/build-tools/35.0.0
+version=$(sed -n 's/.*versionName "\(.*\)".*/\1/p' app/build.gradle)
+if [ -n "$(git status --porcelain)" ]; then
+    echo "Commit your changes first, so the release matches the published source." >&2
+    exit 1
+fi
+if [ ! -e "$key" ]; then
+    echo "No signing key at $key, so this will create one."
+    echo "Choose a password and save it in a password manager. It can't be recovered."
+    keytool -genkeypair -keystore "$key" -storetype PKCS12 -alias steady -keyalg RSA -keysize 4096 \
+        -validity 10000 -dname "CN=Steady Keys"
+    chmod 600 "$key"
+    echo "Back up $key now. Updates are impossible without it."
+fi
+./gradlew :app:assembleRelease
+mkdir -p build/release
+apk=build/release/steady-keys-$version.apk
+"$bin/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk build/release/aligned.apk
+"$bin/apksigner" sign --ks "$key" --ks-key-alias steady --out "$apk" build/release/aligned.apk
+rm -f build/release/aligned.apk "$apk.idsig"
+"$bin/apksigner" verify --print-certs "$apk"
+(cd build/release && shasum -a 256 "steady-keys-$version.apk" | tee "steady-keys-$version.apk.sha256")
+echo "Signed $apk"

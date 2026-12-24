@@ -1,40 +1,27 @@
 # Releasing
 
-## Create the signing key once
-
-Android only accepts an update signed with the same key as the installed app. If the key is lost, nobody can update without uninstalling first. Keep it and its passwords in a password manager, with a backup, and never in this repository.
-
-```sh
-keytool -genkeypair -v -keystore ~/steady-keys.jks -alias steady -keyalg RSA -keysize 4096 -validity 10000
-```
-
-Then create `keystore.properties` in the project root. Git ignores it.
-
-```properties
-storeFile=/absolute/path/to/steady-keys.jks
-storePassword=…
-keyAlias=steady
-keyPassword=…
-```
-
-The application ID, `dev.steady.keys`, is also permanent once people have installed the app.
-
-## Build a release
-
 1. Raise `versionCode` and `versionName` in [app/build.gradle](../app/build.gradle). Add the version to the list in [compare_rounds.py](../tools/compare_rounds.py).
-2. Run the checks in [Build and verify](DEVELOPING.md#build-and-verify).
-3. Build the signed files.
+2. Run the checks in [Build and verify](DEVELOPING.md#build-and-verify) and commit.
+3. Build and sign the APK. The script asks for the signing password.
 
    ```sh
-   . ./tools/env.sh
-   ./gradlew clean assembleRelease bundleRelease
-   "$ANDROID_HOME"/build-tools/35.0.0/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
+   ./tools/release
    ```
 
-   Without `keystore.properties`, Gradle writes `app-release-unsigned.apk`, which Android won’t install.
 4. Install the APK on a phone that has the previous release and check that it updates in place.
+5. Push the commit, then publish the APK and its checksum.
 
-The APK is for direct downloads, such as a GitHub release. The bundle in `app/build/outputs/bundle/release/` is for Google Play.
+   ```sh
+   gh release create v0.15.0 build/release/steady-keys-0.15.0.apk build/release/steady-keys-0.15.0.apk.sha256
+   ```
+
+## The signing key
+
+Android only accepts an update signed with the same key as the installed app. If the key is lost, nobody can update without uninstalling first, which deletes their settings.
+
+The first run of `./tools/release` creates the key at `~/steady-keys.jks`. Set `STEADY_KEYSTORE` to keep it somewhere else. Back up the file and store its password in a password manager. Never add either to this repository.
+
+The application ID, `dev.steady.keys`, is just as permanent once people have installed the app.
 
 ## Moving a phone from a debug build
 
