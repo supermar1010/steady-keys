@@ -6,6 +6,9 @@ import java.util.Arrays;
 
 /** Only a continuous run of actual taps can authorize an automatic change. */
 public final class TapRun {
+    private static final String ANY=Spelling.LETTERS, LOWER=Spelling.LOWER,
+            RUN="["+ANY+"]["+ANY+"'.’]*( {1,2}["+ANY+"'’]*)?",
+            PAIR="["+ANY+"]["+ANY+"'’]+ ["+LOWER+"'’]+|["+ANY+"]["+ANY+"'’]*  ["+LOWER+"'’]+";
     private EditorContext last, corrected;
     private Point[] points;
     // The taps behind a corrected word, plus everything typed since. If Space landed in the
@@ -62,7 +65,7 @@ public final class TapRun {
         String behind=heard!=null && prior.equals(raw) && key.length()==1 && !" .".contains(key) ? heard : null;
         clear();
         if (after==null || !after.collapsed() || !after.before().endsWith(value) ||
-                value.length()>61 || !value.matches("[A-Za-z][A-Za-z'.’]*( {1,2}[A-Za-z'’]*)?") || !begins(after,value)) return;
+                value.length()>61 || !value.matches(RUN) || !begins(after,value)) return;
         if (after.end()<after.text().length() && !EditorContext.endsPronoun(after.text().codePointAt(after.end()))) return;
         if (prev!=null || point!=null) {
             points=new Point[value.length()];
@@ -105,7 +108,7 @@ public final class TapRun {
 
     public Word pair(EditorContext at) {
         if (last==null || !last.equals(at) || raw.length()>30 ||
-                !raw.matches("[A-Za-z][A-Za-z'’]+ [a-z'’]+|[A-Za-z][A-Za-z'’]*  [a-z'’]+")) return null;
+                !raw.matches(PAIR)) return null;
         // “i” is capitalized on the boundary itself. A pending pair correction
         // would observe a stale cursor and discard the punctuation that follows it.
         if (raw.endsWith(" i") || raw.endsWith(" a")) return null;
@@ -124,7 +127,7 @@ public final class TapRun {
     // also start a dotted pair. It never licenses a change to the word alone.
     public void periodAfter(EditorContext after,String committed,Point dot) {
         clear();
-        if (after!=null && after.collapsed() && committed.matches("[A-Za-z]{2,24}")
+        if (after!=null && after.collapsed() && committed.matches("["+ANY+"]{2,24}")
                 && after.before().endsWith(committed+".")) {
             raw=committed+".";
             if (dot!=null) {
@@ -141,21 +144,23 @@ public final class TapRun {
     public void corrected(EditorContext after,String raw,String result,Point separator) {
         String fragment=raw.substring(raw.lastIndexOf(' ')+1);
         int from=this.raw.length()-fragment.length();
-        Point[] taps=points!=null && result.endsWith(" ") && fragment.matches("[A-Za-z'’]{2,}") && this.raw.endsWith(fragment) &&
+        Point[] taps=points!=null && result.endsWith(" ") && fragment.matches("["+ANY+"'’]{2,}") && this.raw.endsWith(fragment) &&
                 points[from]!=null ? Arrays.copyOfRange(points,from,points.length+1) : null;
+        // A restored capital or umlaut is still the word that was tapped, so its touches stay useful.
+        Point[] same=taps!=null && result.length()==raw.length()+1 && raw.equals(fragment) && Spelling.restores(raw,result.trim()) ? taps : null;
         clear();
         if (after!=null && after.collapsed() && after.before().endsWith(result)) {
             // The just-corrected word can still be the left side of "some.quiet".
             // Keep undo available until the next tap, even for this provisional period.
             if (result.endsWith(".")) periodAfter(after,result.substring(0,result.length()-1),separator);
-            else if (result.matches("([a-z'’]+ )*[A-Za-z][a-z'’]+ ")) {
+            else if (result.matches("(["+ANY+"'’]+ )*["+ANY+"]["+LOWER+"'’]+ ")) {
                 // The next word can still show that this space is out of place. Without touch
                 // positions, nothing will respell the corrected word itself.
                 this.raw=result.substring(result.lastIndexOf(' ',result.length()-2)+1);
-                points=new Point[this.raw.length()];
+                points=same!=null ? same : new Point[this.raw.length()];
                 points[points.length-1]=separator;
                 last=after;
-                if (taps!=null) {
+                if (taps!=null && same==null) {
                     heard=fragment+" ";
                     heardPoints=taps;
                     heardPoints[taps.length-1]=separator;

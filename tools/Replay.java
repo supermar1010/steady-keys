@@ -24,8 +24,7 @@ public final class Replay {
     }
 
     public static void main(String[] args) throws IOException {
-        Decoder d = new Decoder(new FileInputStream(DIR + "en_context.wmlm"),
-                new FileInputStream(DIR + "english.txt"));
+        Decoder d = new Decoder(name -> new FileInputStream(DIR + name));
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
         boolean generic = Arrays.asList(args).contains("--generic");
         Crossing game = new Crossing();

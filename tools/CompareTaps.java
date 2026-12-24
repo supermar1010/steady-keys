@@ -10,6 +10,9 @@ public class CompareTaps {
     private static EditorContext cursor(String text) {
         return new EditorContext(text,0,text.length(),text.length());
     }
+    static Decoder decoder() throws IOException {
+        return new Decoder(name -> new FileInputStream("app/src/main/assets/"+name));
+    }
     private static final char DELETE_WORD='\u0001';
     static String replay(Decoder decoder,String keys,int level,Point[] points) {
         String text="";
@@ -74,8 +77,7 @@ public class CompareTaps {
     }
 
     public static void main(String[] args) throws Exception {
-        String dir="app/src/main/assets/";
-        Decoder decoder=new Decoder(new FileInputStream(dir+"en_context.wmlm"), new FileInputStream(dir+"english.txt"));
+        Decoder decoder=decoder();
         BufferedReader in=new BufferedReader(new InputStreamReader(System.in,StandardCharsets.UTF_8));
         TapProfile.Builder builder=new TapProfile.Builder();
         for (String line;(line=in.readLine())!=null;) {

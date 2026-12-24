@@ -57,31 +57,52 @@ public class SimulateTaps {
         return new Typed(keys.toString(),points);
     }
 
-    static int distance(String a,String b) { return TapRoutes.distance(a,b); }
+    /** What someone taps who leaves the capitals, umlauts and ß to the keyboard. */
+    static String plain(String s) {
+        return s.toLowerCase(Locale.ROOT).replace('ä','a').replace('ö','o').replace('ü','u').replace("ß","ss");
+    }
+    // The keyboard capitalizes sentences and "I" by itself, outside of what the replays cover.
+    private static final java.util.regex.Pattern AUTOMATIC=java.util.regex.Pattern.compile("^\\p{Lu}|(?<=[.!?] )\\p{Lu}|\\bI\\b");
+    static String settle(String s) { return AUTOMATIC.matcher(s).replaceAll(m->m.group().toLowerCase(Locale.ROOT)); }
+
+    /** Edits, with a capital in the wrong place or a missing umlaut as one each. */
+    static int distance(String a,String b) {
+        int edits=TapRoutes.distance(a,b);
+        // Capitals only line up if no letter is missing. A sentence with other mistakes may count too few.
+        if (a.length()==b.length()) for (int i=0;i<a.length();i++)
+            if (a.charAt(i)!=b.charAt(i) && Character.toLowerCase(a.charAt(i))==Character.toLowerCase(b.charAt(i))) edits++;
+        return edits;
+    }
 
     public static void main(String[] args) throws Exception {
         String dir="app/src/main/assets/";
-        Decoder d=new Decoder(new FileInputStream(dir+"en_context.wmlm"),new FileInputStream(dir+"english.txt"));
+        Decoder d=new Decoder(name -> new FileInputStream(dir + name));
         boolean show=List.of(args).contains("--all"), fresh=List.of(args).contains("--deck");
         int level=args.length>0 && args[args.length-1].matches("[1-3]") ? Integer.parseInt(args[args.length-1]) : 3;
         List<String> lines=new ArrayList<>();
         if (fresh) for (int i=200;i<218;i++) for (String s:SkyRoutes.lines(i)) lines.add(s.toLowerCase(Locale.ROOT));
         else lines.addAll(Files.readAllLines(Path.of("tools/tap-corpus.txt")));
+        List<String> chosen=Arrays.stream(args).filter(a->a.endsWith(".txt")).toList();
+        if (!chosen.isEmpty()) {
+            lines.clear();
+            for (String f:chosen) for (String s:Files.readAllLines(Path.of(f))) lines.add(settle(s));
+        }
         long seed=fresh ? 1009 : 7;
         System.out.println("Typed exactly as intended, taps on key centers, strength "+level);
         int changed=0;
         List<String> clean=new ArrayList<>(lines);
-        clean.addAll(Files.readAllLines(Path.of("tools/tap-literals.txt")));
-        for (String s:clean) {
+        if (chosen.isEmpty()) clean.addAll(Files.readAllLines(Path.of("tools/tap-literals.txt")));
+        for (String want:clean) {
+            String s=plain(want);
             Point[] pts=new Point[s.length()];
             for (int i=0;i<pts.length;i++) if (Character.isLetter(s.charAt(i))) pts[i]=Board.center(s.charAt(i));
-            String out=CompareTaps.replay(d,s,level,pts), plain=CompareTaps.replay(d,s,level,null);
-            for (String o:new LinkedHashSet<>(List.of(out,plain))) if (!o.equals(s)) {
+            String out=settle(CompareTaps.replay(d,s,level,pts)), plain=settle(CompareTaps.replay(d,s,level,null));
+            for (String o:new LinkedHashSet<>(List.of(out,plain))) if (!o.equals(want)) {
                 changed++;
-                System.out.println("  "+s+"  →  "+o);
+                System.out.println("  "+want+"  →  "+o);
             }
         }
-        System.out.println(changed+" clean replays changed out of "+2*clean.size());
+        System.out.println(changed+" clean replays differ from the text out of "+2*clean.size());
         System.out.printf("%-10s %-10s %7s %7s %7s %7s %7s%n","typist","profile","chars","typed","fixed","exact","broke");
         // Each run owns a decoder, so they can share the machine's cores.
         List<java.util.concurrent.Callable<String>> jobs=new ArrayList<>();
@@ -93,7 +114,7 @@ public class SimulateTaps {
 
     private static String run(Typist t,boolean fit,List<String> lines,int level,boolean show,long seed) throws Exception {
         String dir="app/src/main/assets/";
-        Decoder d=new Decoder(new FileInputStream(dir+"en_context.wmlm"),new FileInputStream(dir+"english.txt"));
+        Decoder d=new Decoder(name -> new FileInputStream(dir + name));
         StringBuilder report=new StringBuilder();
         {
             Random r=new Random(41);
@@ -106,8 +127,8 @@ public class SimulateTaps {
             r=new Random(seed);
             int chars=0, before=0, after=0, exact=0, broke=0;
             for (String s:lines) {
-                var input=type(s,t,r);
-                String out=CompareTaps.replay(d,input.keys,level,input.points.toArray(new Point[0]));
+                var input=type(plain(s),t,r);
+                String out=settle(CompareTaps.replay(d,input.keys,level,input.points.toArray(new Point[0])));
                 int raw=distance(s,input.keys), end=distance(s,out);
                 chars+=s.length(); before+=raw; after+=end;
                 if (end==0) exact++;

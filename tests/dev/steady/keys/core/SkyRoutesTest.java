@@ -26,7 +26,7 @@ public final class SkyRoutesTest {
         Set<String> unique = new HashSet<>(List.of(Crossing.LINES));
         Set<String> words = new TreeSet<>();
         String assets = "app/src/main/assets/";
-        WordModel model = new WordModel(new FileInputStream(assets+"en_context.wmlm"));
+        WordModel model = new WordModel(new FileInputStream(assets+"en_context.wmlm"),WordModel.Export.ENGLISH);
         Set<String> dictionary = new HashSet<>(model.ids.keySet());
         try (BufferedReader reader = new BufferedReader(new FileReader(assets+"english.txt"))) {
             reader.lines().forEach(dictionary::add);

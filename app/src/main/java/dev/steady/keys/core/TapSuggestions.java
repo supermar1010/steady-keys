@@ -12,7 +12,6 @@ import static dev.steady.keys.core.Decoder.TapResult;
  */
 final class TapSuggestions {
     TapProfile profile=TapProfile.GENERIC;
-    private static final String ALPHABET = "abcdefghijklmnopqrstuvwxyz'";
     private static final Set<String> DOMAINS = Set.of("com","net","org","edu","gov","co","uk","me","io","ai",
             "app","dev","us","ca","de","fr","au","it","tv","in","info","xyz","tech","site","online");
     // Dictionary words outside the model's vocabulary, and strings in neither.
@@ -20,45 +19,38 @@ final class TapSuggestions {
     // Everyday shorthand that neither word list has. It is only protected, never suggested.
     private static final Set<String> CHAT=Set.of("lol","lmao","omg","idk","btw","tbh","imo","pls","plz","thx","brb",
             "ngl","fyi","asap","wifi","rn","ur","tmrw","jk","nvm","ily","smh","irl","dm","fb","gif","app","apps","url","html",
-            "eta","diy","bbq","ikr","wtf","bff","faq","pdf","usb","gps","ok","ty","np","hr","pm","am","tv","vs","mr","mrs","dr","st");
-    // The model's vocabulary is ordered by frequency, then has a tail of rare names and noise.
-    private static final int TRUSTED=17000;
+            "eta","diy","bbq","ikr","wtf","bff","faq","pdf","usb","gps","ok","ty","np","hr","pm","am","tv","vs","mr","mrs","dr","st",
+            "lg","vg","mfg","glg","hdl","kp","ka","zb","evtl","vlt","iwie","iwas","jz","nh","bzw","usw","gg","sbf","ubf");
+    // Below this share a language only lends words to the other one.
+    private static final float GUEST=.35f;
+    private static final float UMLAUT_MARGIN=2.5f;
     private static final int NEVER=4, BOLD=3, BALANCED=2, CAREFUL=1;
-    private final TapSearch words=new TapSearch();
-    private final Set<String> modelOnly=new HashSet<>();
-    void modelWord(String word) { modelOnly.add(word); }
-    void dictionaryWord(String word) { modelOnly.remove(word); }
-    void add(String word) { words.add(word); }
-    void remove(String word) { words.remove(word); }
+    private final Languages languages;
+    TapSuggestions(Languages languages) { this.languages=languages; }
 
     /** {@code edits} counts spelling edits and wrong boundaries. {@code gap} means a boundary moved. */
     private record Reading(String text,float score,float taps,int edits,boolean gap) {}
 
     private final class Session {
-        final WordModel model;
-        final Set<String> personal;
         final String left;
         final Map<String,Reading> readings=new HashMap<>();
         float best=Float.POSITIVE_INFINITY; // Including the literal reading.
 
-        Session(String left,WordModel model,Set<String> personal) {
-            this.left=left;
-            this.model=model;
-            this.personal=personal;
-        }
+        Session(String left) { this.left=left; }
 
-        void at(String context) { model.prepare(context); }
+        void at(String context) { languages.at(context); }
 
         float language(String word) {
-            float p=-model.logProbability(word);
-            // Few names or abbreviations run past eight letters. Two joined words often do.
-            if (Float.isNaN(p)) p=words.contains(word) ? RARE :
-                    UNKNOWN+UNKNOWN_LETTER*word.length()+Math.max(0,word.length()-8);
-            return personal.contains(word) ? Math.min(p,PERSONAL) : p;
+            float p=-languages.score(word);
+            boolean german=german();
+            if (p==Float.POSITIVE_INFINITY) p=german && valid(word) ? RARE+(compound(word) || word.equals(Spelling.capitalize(word)) ? 0 : 1) :
+                    // Few names or abbreviations run past eight letters. Two joined words often do, but German joins them on purpose.
+                    UNKNOWN+UNKNOWN_LETTER*word.length()+Math.max(0,word.length()-8)*languages.share(languages.english);
+            return languages.isPersonal(word) ? Math.min(p,PERSONAL) : p;
         }
 
         void offer(String text,float language,float taps,int edits,boolean gap) {
-            if (text.indexOf(' ')<0 && text.indexOf('.')<0 && !plausible(text,model)) return;
+            if (text.indexOf(' ')<0 && text.indexOf('.')<0 && !plausible(text)) return;
             best=Math.min(best,language+taps);
             readings.merge(text,new Reading(text,language+taps,taps,edits,gap),
                     (a,b)->a.score<=b.score ? a : b);
@@ -75,15 +67,52 @@ final class TapSuggestions {
     }
 
     private boolean part(String s) { return s.length()>=2 || s.equals("i") || s.equals("a"); }
-    private boolean known(String s, WordModel model) {
-        if (CHAT.contains(s)) return true;
-        if (!words.contains(s)) return false;
-        return modelOnly.contains(s) ? model.ids.getOrDefault(s,WordModel.WORDS)<TRUSTED : true;
+    private boolean german() { return languages.german!=null && languages.share(languages.german)>=GUEST; }
+    /** German spellings that the word list leaves out. */
+    private boolean valid(String s) {
+        return s.length()>=4 && (languages.german.obscure(s) || languages.german.obscure(Spelling.capitalize(s))) || compound(s);
     }
-    private boolean plausible(String s, WordModel model) {
-        if (!modelOnly.contains(s) || model.ids.getOrDefault(s,WordModel.WORDS)<TRUSTED) return true;
-        int mark=s.indexOf('\'');
-        return mark>0 && part(s.substring(0,mark)) && words.contains(s.substring(0,mark));
+    private boolean compound(String s) { return s.length()>=8 && languages.german.compound(s.toLowerCase(Locale.ROOT)); }
+    /** Whether a language has this exact form, other than as a name. */
+    private boolean has(Language l,String s) {
+        int at=Languages.exact(l,s);
+        return at>=0 && l.known(at);
+    }
+    /** A valid word in any language, perhaps still without its capital. */
+    private boolean known(String s) {
+        if (CHAT.contains(s)) return true;
+        String key=s.toLowerCase(Locale.ROOT);
+        for (Language l:languages.all()) {
+            int at=l.find(key);
+            if (at>=0 && l.known(at) && (l!=languages.german || !l.name(at) || german())) return true;
+        }
+        return german() && valid(s);
+    }
+    private boolean plausible(String s) {
+        boolean found=false;
+        for (Language l:languages.all()) {
+            int at=Languages.exact(l,s);
+            if (at>=0 && l.plausible(at)) return true;
+            found|=at>=0;
+        }
+        return !found;
+    }
+
+    /** Spellings from every language. A guest has less room for mistakes, since its words are unlikely anyway. */
+    private List<TapSearch.Match> whole(String keys,Point[] points,int from,float limit) {
+        return search((l,room)->l.search.whole(keys,points,from,profile,room),limit);
+    }
+    private List<TapSearch.Match> search(java.util.function.BiFunction<Language,Float,List<TapSearch.Match>> find,float limit) {
+        Map<String,TapSearch.Match> result=new LinkedHashMap<>();
+        for (Language l:languages.all()) {
+            float room=l.active ? limit : limit+Math.max(-3,l.prior);
+            for (var m:find.apply(l,room)) for (int e=m.entry();e<=m.entry()+(l.twin(m.entry()) ? 1 : 0);e++) {
+                String word=l.text(e);
+                result.merge(word+m.end(),word.equals(m.word()) ? m : new TapSearch.Match(e,word,m.end(),m.cost(),m.edits()),
+                        (a,b)->a.cost()<=b.cost() ? a : b);
+            }
+        }
+        return new ArrayList<>(result.values());
     }
 
     private static float limit(int letters) { return letters<=3 ? 8 : 11; }
@@ -98,11 +127,12 @@ final class TapSuggestions {
         boolean dotted=keys.indexOf('.')>=0;
         List<Head> heads=new ArrayList<>();
         s.at(s.left+before);
-        for (var m:words.heads(keys,points,from,profile,6.5f,h->part(h.word()) && h.end()+2<=n && h.edits()<=2)) {
+        for (var m:search((l,room)->l.search.heads(keys,points,from,profile,room,
+                h->part(h.word()) && h.end()+2<=n && h.edits()<=2),6.5f)) {
             // Short words need cleaner evidence.
             if (m.word().length()==1 && m.edits()>0 || m.word().length()==2 && m.edits()>1) continue;
             float language=s.language(m.word());
-            if (language>=RARE || !plausible(m.word(),s.model)) continue;
+            if (language>=RARE || !plausible(m.word())) continue;
             for (int skip=0;skip<=1;skip++) {
                 int next=m.end()+skip;
                 char c=keys.charAt(m.end());
@@ -117,18 +147,19 @@ final class TapSuggestions {
         heads.sort(Comparator.comparingDouble(Head::score).thenComparing(Head::word).thenComparing(Head::next));
         Map<Integer,List<TapSearch.Match>> tails=new HashMap<>();
         Set<String> tested=new HashSet<>();
+        int rivals=languages.undecided() ? 8 : 5;
         for (Head h:heads) {
-            if (s.hopeless(h.score) || tested.size()==5) break;
+            if (s.hopeless(h.score) || tested.size()==rivals) break;
             if (!tested.add(h.word)) continue;
             for (Head same:heads) if (same.word.equals(h.word))
-                for (var t:tails.computeIfAbsent(same.next,i->words.whole(keys,points,i,profile,6.5f))) {
+                for (var t:tails.computeIfAbsent(same.next,i->whole(keys,points,i,6.5f))) {
                     int letters=t.word().length();
                     if (!part(t.word()) || letters==1 && (t.edits()>0 || same.taps>5) || letters==2 && t.edits()>1) continue;
                     float taps=same.taps+t.cost();
                     if (taps>15 || s.hopeless(same.score+t.cost())) continue;
                     s.at(s.left+before+h.word+" ");
                     float language=s.language(t.word());
-                    if (language<RARE && plausible(t.word(),s.model)) s.offer(before+h.word+" "+t.word(),same.score-same.taps+language,taps,same.edits+t.edits(),true);
+                    if (language<RARE && plausible(t.word())) s.offer(before+h.word+" "+t.word(),same.score-same.taps+language,taps,same.edits+t.edits(),true);
                 }
         }
         if (before.isEmpty() && !dotted) for (Head h:heads.subList(0,Math.min(4,heads.size())))
@@ -153,13 +184,13 @@ final class TapSuggestions {
         return r.taps<=TapSearch.SWAPPED && margin>=6 && rival>=2 ? CAREFUL : BALANCED;
     }
 
-    TapResult suggest(String typed, String left, WordModel model, Set<String> personal, Point[] points, boolean space) {
+    TapResult suggest(String typed, String left, Point[] points, boolean space) {
         String keys = typed.toLowerCase(Locale.ROOT).replace('’', '\'');
         int n = keys.length();
-        if (n == 0 || n > 30 || !keys.chars().allMatch(c -> ALPHABET.indexOf(c)>=0 || c=='.'))
+        if (n == 0 || n > 30 || !keys.chars().allMatch(c -> Spelling.index((char)c)>=0 || c=='.'))
             return new TapResult(List.of(),NEVER);
-        boolean dotted=keys.indexOf('.')>=0;
-        Session s=new Session(left,model,personal);
+        boolean dotted=keys.indexOf('.')>=0, upper=Character.isUpperCase(typed.charAt(0));
+        Session s=new Session(left);
         s.at(left);
         float literal;
         if (dotted) {
@@ -171,17 +202,23 @@ final class TapSuggestions {
                 s.at(left);
             }
         } else literal=s.language(keys);
+        // Sentence capitals and Shift look the same. Either way the capital stays.
+        if (upper && !dotted) literal=Math.min(literal,s.language(Spelling.capitalize(keys)));
         s.best=literal;
         // A dot inside a word can also be a low M.
-        if (n>=2 && (!dotted || !address(keys))) for (var m:words.whole(keys,points,0,profile,limit(n)))
-            if (m.edits()>0) s.offer(m.word(),s.language(m.word()),m.cost(),m.edits(),false);
-        boolean known=known(keys,model);
-        if (!personal.contains(keys) && (!dotted || !literalDot(keys)) && (!known || n>=6))
+        if (n>=2 && (!dotted || !address(keys))) for (var m:whole(keys,points,0,limit(n)))
+            if (m.edits()>0 || !(upper ? m.word().equalsIgnoreCase(keys) : m.word().equals(keys)))
+                s.offer(m.word(),s.language(m.word()),m.cost(),m.edits(),false);
+        boolean known=known(keys), personal=languages.isPersonal(keys);
+        // A noun that no list has still gets its capital.
+        if (known && !upper && !dotted && german() && missingCapital(keys))
+            s.offer(Spelling.capitalize(keys),RARE,0,0,false);
+        if (!personal && (!dotted || !literalDot(keys)) && (!known || n>=6))
             splits(s,keys,points,0,"",new Head("",0,0,0,0));
         // M sits directly above the period.
         if (space && !known && !dotted && n>=3 && keys.endsWith("m")) {
             float stop=STOP+Math.max(.5f,TapSearch.slip('m','.',points==null ? null : points[n-1],profile));
-            for (var m:words.whole(keys.substring(0,n-1),points==null ? null : Arrays.copyOf(points,n-1),0,profile,5.5f))
+            for (var m:whole(keys.substring(0,n-1),points==null ? null : Arrays.copyOf(points,n-1),0,5.5f))
                 if (m.edits()<=1) s.offer(m.word()+".",s.language(m.word()),m.cost()+stop,m.edits()+1,false);
         }
         List<Reading> edits=s.ranked();
@@ -193,28 +230,81 @@ final class TapSuggestions {
             correction=best.text;
             level=strength(margin,rival,best,n);
             boolean contraction=best.text.replace("'","").equals(keys);
+            if (best.edits==0) level=restored(keys,best,margin);
             // Two-letter entries in the word lists include many abbreviations that are more often typos.
-            if (n==2 && !CHAT.contains(keys)) level=margin>=(contraction ? 5 : 6.5f) && best.edits==1 && !best.gap ? BOLD : NEVER;
-            else if (known) level=realWord(keys,best,margin,points,model.ids.containsKey(keys));
+            else if (n==2 && !CHAT.contains(keys)) level=margin>=(contraction ? 5 : 6.5f) && best.edits==1 && !best.gap ? BOLD : NEVER;
+            else if (known) level=realWord(keys,best,margin,points);
+            // A rival that the taps don't support shouldn't keep a noun from getting its capital.
+            if (level==NEVER && best.edits>0 && known && !dotted) for (Reading r:edits) if (r.edits==0) {
+                level=restored(keys,r,literal-r.score);
+                if (level<NEVER) correction=r.text;
+                break;
+            }
             if (dotted) level=Math.max(level,margin<4 ? NEVER : best.edits==1 ? BALANCED : BOLD);
-            if (personal.contains(keys) || typed.substring(1).chars().anyMatch(Character::isUpperCase)) level=NEVER;
+            if (foreign(correction) || personal || typed.substring(1).chars().anyMatch(Character::isUpperCase)) level=NEVER;
         }
         // Completions are for the strip. They never compete for an automatic change on Space.
         Map<String,Float> strip=new HashMap<>();
         for (Reading r:edits) strip.put(r.text,r.score);
-        if (!dotted) for (String w:words.completions(keys)) if (w.length()>n)
-            strip.merge(w,1.6f+1.05f*(w.length()-n)+s.language(w),Math::min);
-        List<String> best=new ArrayList<>(strip.keySet());
-        best.sort(Comparator.<String,Float>comparing(strip::get).thenComparing(Comparator.naturalOrder()));
-        if (best.size()>3) best=new ArrayList<>(best.subList(0,3));
+        if (!dotted) for (Language l:languages.all()) l.search.completions(keys,(entry,length,cost)->{
+            if (length<=n) return;
+            for (int e=entry;e<=entry+(l.twin(entry) ? 1 : 0);e++)
+                strip.merge(l.text(e),1.6f+1.05f*(length-n)+cost-languages.score(l,e),Math::min);
+        });
+        // The strip has room for three words, not three forms of one.
+        List<String> best=new ArrayList<>();
+        List<String> order=new ArrayList<>(strip.keySet());
+        order.sort(Comparator.<String,Float>comparing(strip::get).thenComparing(Comparator.naturalOrder()));
+        for (String w:order) {
+            if (best.size()==3) break;
+            if (best.stream().noneMatch(w::equalsIgnoreCase)) best.add(w);
+        }
         if (level<NEVER && !best.contains(correction)) best.set(best.size()-1,correction);
         return new TapResult(best,level,level<NEVER ? correction : null);
+    }
+
+    private boolean missingCapital(String keys) {
+        for (Language l:languages.all()) if (l.find(keys)>=0) return false;
+        return compound(keys) || languages.german.obscure(Spelling.capitalize(keys)) && !languages.german.obscure(keys);
+    }
+
+    /** An English contraction in a German sentence, such as "we're" for "were". */
+    private boolean foreign(String text) {
+        return languages.german!=null && text.indexOf('\'')>=0 && languages.share(languages.english)<GUEST &&
+                Arrays.stream(text.split(" ")).anyMatch(w->w.indexOf('\'')>=0 && !has(languages.german,w));
+    }
+
+    // The same keys with capitals, umlauts or ß. Nothing was mistyped, so this only depends on what else the
+    // plain spelling could be. A word from the other language gives way if that language is unlikely here.
+    private int restored(String keys,Reading best,float margin) {
+        if (CHAT.contains(keys) && languages.share(languages.english)>=GUEST) return NEVER;
+        boolean plain=german() && languages.german.obscure(keys), shared=false;
+        float share=plain ? languages.share(languages.german) : 0;
+        for (Language l:languages.all()) if (has(l,keys)) {
+            plain=true;
+            share=Math.max(share,languages.share(l));
+            shared|=has(l,best.text);
+        }
+        if (plain && languages.predicate() && !shared && best.text.equalsIgnoreCase(keys)) return NEVER;
+        if (!plain || share<GUEST) return margin>=1.5f ? CAREFUL : margin>=.5f ? BALANCED : NEVER;
+        if (!shared) return margin>=5 && share<1-GUEST ? BALANCED : NEVER;
+        return margin>=(best.text.equalsIgnoreCase(keys) ? 1.2f : UMLAUT_MARGIN) ? BALANCED : NEVER;
     }
 
     // Both spellings are words, so the taps alone can't show a mistake. Require one touch near the
     // edge of its key and a large difference in context. A missing apostrophe can wait for the next word.
     // The model knows nothing about rarer dictionary words, so the alternative must itself be expected.
-    private int realWord(String keys,Reading best,float margin,Point[] points,boolean modeled) {
+    private int realWord(String keys,Reading best,float margin,Point[] points) {
+        // The other language is no mistake. Compare as if the sentence were in the language of the typed word.
+        float guest=Float.NEGATIVE_INFINITY;
+        boolean modeled=false;
+        for (Language l:languages.all()) {
+            int at=l.find(keys);
+            if (at<0) continue;
+            guest=Math.max(guest,l.prior);
+            modeled|=l.token(at)>=0;
+        }
+        if (guest>Float.NEGATIVE_INFINITY) margin+=guest;
         if (best.text.endsWith("n't") && best.text.replace("'","").equals(keys)) return margin>=3 ? BALANCED : NEVER;
         if (best.gap) return NEVER;
         return points!=null && keys.length()>=3 && best.edits==1 && best.text.length()==keys.length() &&
@@ -239,21 +329,24 @@ final class TapSuggestions {
     }
 
     /** Reconsider the previous word and the space after it, now that the next word is complete. */
-    TapResult joins(String raw, String left, WordModel model, Set<String> personal, Point[] points) {
+    TapResult joins(String raw, String left, Point[] points) {
         TapResult none=new TapResult(List.of(),NEVER);
         String keys=raw.toLowerCase(Locale.ROOT).replace('’','\'');
-        if (raw.length()>30 || !keys.matches("[a-z][a-z']* {1,2}[a-z']+") || !raw.substring(1).equals(raw.substring(1).toLowerCase(Locale.ROOT)))
+        if (raw.length()>30 || !keys.matches("["+Spelling.LOWER+"]["+Spelling.LOWER+"']* {1,2}["+Spelling.LOWER+"']+") || !raw.substring(1).equals(raw.substring(1).toLowerCase(Locale.ROOT)))
             return none;
         int gap=keys.indexOf(' '), next=keys.lastIndexOf(' ')+1, n=keys.length();
         String a=keys.substring(0,gap), b=keys.substring(next);
-        boolean twice=next-gap>1;
-        if (personal.contains(a) || personal.contains(b) || gap<2 && !twice) return none;
-        boolean aKnown=known(a,model), bKnown=known(b,model);
+        boolean twice=next-gap>1, upper=Character.isUpperCase(raw.charAt(0));
+        if (languages.isPersonal(a) || languages.isPersonal(b) || gap<2 && !twice) return none;
+
         // The game or editor already changed this word, so its touches no longer line up.
         boolean settled=points!=null && points[0]==null;
-        Session s=new Session(left,model,personal);
+        Session s=new Session(left);
         s.at(left);
+        boolean aKnown=known(a), bKnown=known(b);
         float first=s.language(a);
+        if (upper && s.language(Spelling.capitalize(a))<first) first=s.language(a=Spelling.capitalize(a));
+        String typed=a;
         // A lone letter can be the start of a list or a label. Only attach it to a fragment,
         // or drop it after a word that already ends with that letter.
         boolean fragment=b.length()==1 && !twice;
@@ -261,12 +354,12 @@ final class TapSuggestions {
         if (fragment && !echo && (b.equals("a") || b.equals("i") || aKnown)) return none;
         s.at(left+a+" ");
         float literal=first+s.language(b)+(twice ? TapSearch.REPEATED : 0), kept=literal;
-        var tails=words.whole(keys,points,next,profile,limit(b.length()));
+        var tails=whole(keys,points,next,limit(b.length()));
         for (var t:tails) kept=Math.min(kept,first+t.cost()+s.language(t.word())+(twice ? TapSearch.REPEATED : 0));
         s.best=kept;
         s.at(left);
         if (echo) s.offer(a,first,TapSearch.SWAPPED,1,true);
-        else if (!twice && a.length()+b.length()>=3) for (var m:words.whole(keys,points,0,profile,12)) {
+        else if (!twice && a.length()+b.length()>=3) for (var m:whole(keys,points,0,12)) {
             // Keep every letter. Only the space is in doubt.
             if (m.word().length()<a.length()+b.length() || fragment && m.word().charAt(m.word().length()-1)!=b.charAt(0)) continue;
             s.offer(m.word(),s.language(m.word()),m.cost(),m.edits(),true);
@@ -287,20 +380,20 @@ final class TapSuggestions {
             float room=twice ? 8 : moved ? 5.5f : limit(gap);
             List<Head> heads=new ArrayList<>();
             s.at(left);
-            for (var m:words.whole(head,d.points==null ? null : Arrays.copyOf(d.points,d.end),0,profile,room)) {
-                if (!part(m.word()) || m.word().equals(a) || !plausible(m.word(),model)) continue;
+            for (var m:whole(head,d.points==null ? null : Arrays.copyOf(d.points,d.end),0,room)) {
+                if (!part(m.word()) || (upper ? m.word().equalsIgnoreCase(typed) : m.word().equals(typed)) || !plausible(m.word())) continue;
                 heads.add(new Head(m.word(),0,d.cost+m.cost(),d.cost+m.cost()+s.language(m.word()),m.edits()+(d.cost>0 ? 1 : 0)));
             }
             // Only the second space can be a letter if the first word stays as it is.
             if (twice && d.end==gap) heads.add(new Head(a,0,0,first,0));
             heads.sort(Comparator.comparingDouble(Head::score).thenComparing(Head::word));
-            var endings=moved ? words.whole(d.keys,d.points,d.start,profile,room) : tails;
+            var endings=moved ? whole(d.keys,d.points,d.start,room) : tails;
             for (Head h:heads.subList(0,Math.min(3,heads.size()))) {
                 if (s.hopeless(h.score)) break;
                 s.at(left+h.word+" ");
-                if (tail.indexOf(' ')<0 && (!moved || known(tail,model)))
+                if (tail.indexOf(' ')<0 && (!moved || known(tail)))
                     s.offer(h.word+" "+tail,h.score-h.taps+s.language(tail),h.taps,h.edits,moved);
-                for (var t:endings) if (t.edits()>0 && part(t.word()) && plausible(t.word(),model) && !(twice && t.word().equals(b)))
+                for (var t:endings) if ((t.edits()>0 || !t.word().equals(b)) && part(t.word()) && plausible(t.word()) && !(twice && t.word().equals(b)))
                     s.offer(h.word+" "+t.word(),h.score-h.taps+s.language(t.word()),h.taps+t.cost(),h.edits+t.edits(),moved);
             }
         }
@@ -313,7 +406,7 @@ final class TapSuggestions {
         int level=NEVER;
         int space=best.text.indexOf(' ');
         String head=space<0 ? "" : best.text.substring(0,space);
-        boolean contraction=head.replace("'","").equals(a.replace("'",""));
+        boolean contraction=head.replace("'","").equals(a.replace("'","")) || Spelling.restores(a,head);
         if (best.gap) {
             boolean intact=aKnown && bKnown;
             if (margin>=(intact ? 3.5f : 2)) level=intact || best.edits>1 || margin<4 ? BOLD : BALANCED;
@@ -321,6 +414,9 @@ final class TapSuggestions {
         else if (settled) level=NEVER;
         else if (!aKnown || a.length()==2 && !CHAT.contains(a) && margin>=6.5f) level=margin>=3 ? BOLD : NEVER;
         else if (points!=null && best.taps<=5 && margin>=6) level=BOLD;
+        s.at(left+best.text+" ");
+        if (foreign(best.text)) level=NEVER;
+        s.at(left);
         if (level==NEVER && margin<0) return none;
         return new TapResult(List.of(best.text),level,level<NEVER ? best.text : null);
     }

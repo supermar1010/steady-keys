@@ -61,7 +61,7 @@ public final class EmojiCursorTest {
         for (int i=0; i<10; i++) {
             String key = Board.LETTERS.hit(i+.5f,.5f).value();
             String hint = Integer.toString((i+1)%10);
-            check(Variants.digit(key).equals(hint) && Variants.forKey(key,true).startsWith(hint), key);
+            check(Variants.digit(key).equals(hint) && Variants.forKey(key,true).indexOf(hint)==("uo".contains(key) ? 1 : 0), key);
         }
         check(Variants.forKey("e",true).contains("É") && Variants.forKey("e",false).contains("é"), "accents");
         check(Variants.forKey("<",false).startsWith("←") && Variants.forKey(">",true).startsWith("→"), "arrows");

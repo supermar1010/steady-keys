@@ -45,7 +45,7 @@ public final class RevisitTest {
 
     public static void main(String[] args) throws Exception {
         String dir = "app/src/main/assets/";
-        Decoder d = new Decoder(new FileInputStream(dir+"en_context.wmlm"), new FileInputStream(dir+"english.txt"));
+        Decoder d = new Decoder(name -> new FileInputStream(dir + name));
         expect(d,"met","We"," again last week","met");
         expect(d,"met","We"," every Friday","meet");
         expect(d,"met","We",". Every Friday","met");
@@ -93,7 +93,7 @@ public final class RevisitTest {
                 {"plannu g","were ","planning"},
                 {"badwment","we could hear the thunder from the ","basement"},
                 {"carefukky","our manager ","carefully"},
-                {"yhe","please leave ","the"},
+                {"zhe","please leave ","the"},
                 {"nor al","","normal"},{"di ner","","dinner"},{"hel lo","","hello"},
                 {"whatwoukd","but ","what would"},{"whqtwould","but ","what would"},
                 {"do.next","I wonder what astra will ","do next"}}) {
@@ -106,8 +106,8 @@ public final class RevisitTest {
         for (String word:List.of("well","were","worm","its","we a","plan b","new i","a.com","the.new.org"))
             check(d.rankTaps(word,"").correction(3)==null,"ambiguous literal "+word);
         check(d.rankTaps("badwment","from the ").correction(2)==null,"two nearby slips require Bold");
-        d.setPersonalWords(Set.of("badwment","novodybknows","yhe"));
-        for (String word:List.of("badwment","novodybknows","yhe"))
+        d.setPersonalWords(Set.of("badwment","novodybknows","zhe"));
+        for (String word:List.of("badwment","novodybknows","zhe"))
             check(d.rankTaps(word,"please leave ").correction(3)==null,"keep personal "+word);
         d.setPersonalWords(Set.of());
         // Try all consecutive word pairs in the game deck with a neutral prefix.

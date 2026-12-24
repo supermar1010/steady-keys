@@ -39,7 +39,7 @@ public final class DecoderTest {
     }
 
     private static void model() throws IOException {
-        WordModel m = new WordModel(new FileInputStream(ASSETS + "en_context.wmlm"));
+        WordModel m = new WordModel(new FileInputStream(ASSETS + "en_context.wmlm"), WordModel.Export.ENGLISH);
         // Golden f32 logits from a separate NumPy evaluation of the quantized export.
         Object[][] cases = {{"they", "are", 6.987f}, {"I need to", "write", 5.648f},
                 {"I ate an", "apple", 13.039f}, {"The dog wagged", "its", 3.976f},
@@ -62,28 +62,29 @@ public final class DecoderTest {
 
     private static void closeCalls(WordModel m) {
         m.prepare("Have ");
+        Decoder.Evidence model = w -> m.ids.containsKey(w) ? m.evidence(w) : Float.NaN;
         Choice first = new Choice("your", .26f, .20f), second = new Choice("you", .32f, .22f);
         Choice far = new Choice("it", .45f, .20f);
         List<Choice> close = List.of(first, second, far);
         var ranked = new ArrayList<>(close);
-        Decoder.resolveCloseCalls(ranked, m, Set.of());
+        Decoder.resolveCloseCalls(ranked, model, Set.of());
         check(ranked.get(0).word().equals("you") && ranked.get(2).equals(far), "contrast or window");
         for (Choice c : ranked) check(c.languageBonus() >= 0 && c.languageBonus() <= Decoder.MAX_BONUS, "contrast cap");
         ranked = new ArrayList<>(close);
-        Decoder.resolveCloseCalls(ranked, m, Set.of("your"));
+        Decoder.resolveCloseCalls(ranked, model, Set.of("your"));
         check(ranked.equals(close), "lost personal preference");
         for (List<Choice> pair : List.of(
                 List.of(first, new Choice("you", .40f, .22f)),
                 List.of(new Choice("your", .01f, .02f), new Choice("you", .12f, .05f)),
                 List.of(new Choice("zzqx", .26f, .20f), second))) {
             ranked = new ArrayList<>(pair);
-            Decoder.resolveCloseCalls(ranked, m, Set.of());
+            Decoder.resolveCloseCalls(ranked, model, Set.of());
             check(ranked.equals(pair), "changed a clear, exact, or unmodeled winner");
         }
         m.prepare("Try ");
         List<Choice> weak = List.of(new Choice("adding",.11f,.13f), new Choice("asking",.13f,.14f));
         ranked = new ArrayList<>(weak);
-        Decoder.resolveCloseCalls(ranked, m, Set.of());
+        Decoder.resolveCloseCalls(ranked, model, Set.of());
         check(ranked.equals(weak), "weak language difference displaced the gesture");
     }
 
@@ -165,8 +166,7 @@ public final class DecoderTest {
     public static void main(String[] args) throws IOException {
         board();
         model();
-        Decoder d = new Decoder(new FileInputStream(ASSETS + "en_context.wmlm"),
-                new FileInputStream(ASSETS + "english.txt"));
+        Decoder d = new Decoder(name -> new FileInputStream(ASSETS + name));
         check(d.size() > 80000, "missing extended lexicon");
         check(d.decode(List.of(), "", true).isEmpty(), "empty trace");
         check(d.decode(trace("eee"), "", true).isEmpty(), "stationary tap");

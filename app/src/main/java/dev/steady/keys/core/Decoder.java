@@ -13,48 +13,56 @@ public final class Decoder {
         public float cost() { return pathCost - languageBonus; }
     }
 
-    private record Template(String word, String letters, float length, int token) {}
+    /** The numbers of the word in the English and German lists, or -1. */
+    private record Template(String word, String letters, float length, int en, int de) {}
+    /** Opens a bundled file by name. */
+    public interface Assets { InputStream open(String name) throws IOException; }
     private record Proposal(Template template, float cost) {}
     private static final Comparator<Proposal> LOWEST =
             Comparator.comparingDouble(Proposal::cost).thenComparing(p -> p.template.word);
-    private static final Pattern WORD = Pattern.compile("[a-z]+(?:'[a-z]+)*");
+    private static final Pattern WORD = Pattern.compile("[" + Spelling.LOWER + "]+(?:'[" + Spelling.LOWER + "]+)*");
     private static final double LANGUAGE_SCALE = .116;
     private static final int N = 24, BAND = 4;
     // Even the most probable word can't make up a larger deficit in gesture fit.
     public static final float MAX_BONUS = .22f;
     static final int SHORTLIST = 128;
-    private static final int PATH_BEAM = 192, LANGUAGE_BEAM = 96;
+    private static final int PATH_BEAM = 192, LANGUAGE_BEAM = 96; // Per language
     private SwipeProfile profile = SwipeProfile.GENERIC;
 
     public void setProfile(SwipeProfile profile) { this.profile = Objects.requireNonNull(profile); }
 
     private final List<List<Template>> buckets = new ArrayList<>();
-    private final WordModel model;
-    private final String[] predictable = new String[WordModel.WORDS];
-    private int size;
-    private final TapSuggestions taps = new TapSuggestions();
+    private final Languages languages;
+    private int size, beams = 1;
+    private final TapSuggestions taps;
     private final List<Template> custom = new ArrayList<>();
     private Set<String> personal = Set.of();
 
+    /** English alone, for the games. */
     public Decoder(InputStream weights, InputStream dictionary) throws IOException {
-        model = new WordModel(weights);
-        for (int i = 0; i < 26 * 26; i++) buckets.add(new ArrayList<>());
-        for (String word : model.ids.keySet()) if (WORD.matcher(word).matches()) {
-            add(word);
-            taps.modelWord(word);
-            if (word.length() > 1 || word.equals("a") || word.equals("i")) predictable[model.ids.get(word)] = word;
-        }
-        try (BufferedReader reader = new BufferedReader(new InputStreamReader(dictionary, StandardCharsets.UTF_8))) {
-            for (String word; (word = reader.readLine()) != null;) {
-                taps.dictionaryWord(word);
-                if (!model.ids.containsKey(word) && WORD.matcher(word).matches()) add(word);
-            }
-        }
+        this(new Languages(weights, dictionary));
     }
 
+    /** Every language together. */
+    public Decoder(Assets assets) throws IOException { this(new Languages(assets)); }
+
+    private Decoder(Languages languages) {
+        this.languages = languages;
+        taps = new TapSuggestions(languages);
+        for (int i = 0; i < 26 * 26; i++) buckets.add(new ArrayList<>());
+        Language en = languages.english, de = languages.german;
+        for (int i = 0; i < en.size(); i++) add(en.text(i), i, de == null ? -1 : Languages.exact(de, en.text(i)));
+        if (de == null) return;
+        beams = 2;
+        for (int i = 0; i < de.size(); i++) if (Languages.exact(en, de.text(i)) < 0) add(de.text(i), -1, i);
+    }
+
+    /** How likely the next word is to be German. The only method that is safe on any thread. */
+    public float germanShare(String before) { return languages.share(before); }
+
     public static boolean validWord(String word) {
-        if (word.length() > 30 || !WORD.matcher(word).matches()) return false;
-        String letters = word.replace("'", "");
+        if (word.length() > 30 || !WORD.matcher(word.toLowerCase(Locale.ROOT)).matches()) return false;
+        String letters = Spelling.path(word);
         return letters.length() >= 2 && letters.length() <= 24
                 && letters.chars().anyMatch(c -> c != letters.charAt(0));
     }
@@ -64,16 +72,16 @@ public final class Decoder {
         if (personal.equals(words)) return;
         for (Template t : custom) {
             bucket(t.letters).remove(t);
-            taps.remove(t.word);
             size--;
         }
         custom.clear();
         personal = Set.copyOf(words);
+        languages.personal(personal);
         for (String word : personal) {
             if (!validWord(word)) continue;
-            List<Template> group = bucket(word.replace("'", ""));
+            List<Template> group = bucket(Spelling.path(word));
             if (group.stream().noneMatch(t -> t.word.equals(word))) {
-                add(word);
+                add(word, -1, -1);
                 custom.add(group.get(group.size() - 1));
             }
         }
@@ -84,21 +92,20 @@ public final class Decoder {
         return buckets.get(first * 26 + last);
     }
 
-    private void add(String word) {
-        taps.add(word);
-        String letters = word.replace("'", "");
+    private void add(String word, int en, int de) {
+        String letters = Spelling.path(word);
         if (letters.length() < 2 || letters.length() > 24) return;
         float length = 0;
         for (int i = 1; i < letters.length(); i++)
             length += distance(Board.center(letters.charAt(i - 1)), Board.center(letters.charAt(i)));
         if (length == 0) return;
-        bucket(letters).add(new Template(word, letters, length, model.ids.getOrDefault(word, -1)));
+        bucket(letters).add(new Template(word, letters.equals(word) ? word : letters, length, en, de));
         size++;
     }
 
     public int size() { return size; }
-    public void clearContext() { model.reset(); }
-    public void prepare(String context) { model.prepare(context); }
+    public void clearContext() { languages.reset(); }
+    public void prepare(String context) { languages.at(context); }
 
     private static float distance(Point a, Point b) { return (float) Math.sqrt(a.distance2(b)); }
 
@@ -174,25 +181,8 @@ public final class Decoder {
     public String[] nextWords(String left) { return nextWords(left, () -> false); }
 
     public String[] nextWords(String left, BooleanSupplier cancelled) {
-        model.prepare(left);
-        String[] words = new String[3];
-        float[] scores = {Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY};
-        for (int id=0; id<predictable.length; id++) {
-            if ((id & 255) == 0 && cancelled.getAsBoolean()) return new String[0];
-            String word = predictable[id];
-            if (word == null) continue;
-            float score = model.logit(id);
-            if (score <= scores[2]) continue;
-            int i = 2;
-            while (i > 0 && score > scores[i-1]) {
-                words[i] = words[i-1];
-                scores[i] = scores[i-1];
-                i--;
-            }
-            words[i] = word;
-            scores[i] = score;
-        }
-        return words;
+        languages.at(left);
+        return languages.next(3, cancelled);
     }
 
     public List<String> suggestTaps(String typed, String left) {
@@ -222,34 +212,28 @@ public final class Decoder {
     public TapResult rankTaps(String typed, String left, Point[] points, boolean space) {
         if (points!=null && points.length!=typed.length()) points=null;
         // Skip a second context pass unless these taps can actually form a word.
-        if (typed.indexOf(' ')>=0) return taps.joins(typed,left,model,personal,points);
-        model.prepare(left);
-        return taps.suggest(typed, left, model, personal, points, space);
+        if (typed.indexOf(' ')>=0) return taps.joins(typed,left,points);
+        languages.at(left);
+        return taps.suggest(typed, left, points, space);
     }
 
     /** Only explicit revisits may look ahead. Ordinary decoding and game scores stay causal. */
     public List<Choice> revisit(Swipe stroke, String left, String right, BooleanSupplier cancelled) {
         List<Choice> ranked = rankCandidates(stroke, left, true);
         if (ranked.size() < 2 || cancelled.getAsBoolean()) return visible(ranked);
-        int[] suffix = model.following(right);
-        if (suffix.length == 0) return visible(ranked);
         List<Choice> close = new ArrayList<>();
-        float[] scores = new float[5];
-        float best = Float.NEGATIVE_INFINITY;
         for (Choice choice : ranked) {
-            if (close.size() == scores.length || choice.cost() > ranked.get(0).cost() + .40f) break;
+            if (close.size() == 5 || choice.cost() > ranked.get(0).cost() + .40f) break;
             close.add(choice);
         }
         if (close.size() < 2) return visible(ranked);
-        // Include the candidate's own logit. P(following | candidate) alone
+        // Include the candidate's own probability. P(following | candidate) alone
         // can favor a fluent phrase that makes no sense after the left prefix.
-        for (int i = 0; i < close.size(); i++) scores[i] = model.evidence(close.get(i).word);
-        for (int i = 0; i < close.size(); i++) {
-            float score = scores[i] + model.continuation(left, close.get(i).word, suffix, cancelled);
-            if (cancelled.getAsBoolean()) return List.of();
-            best = Math.max(best, score);
-            scores[i] = score;
-        }
+        float[] scores = languages.between(left, close.stream().map(Choice::word).toList(), right, cancelled);
+        if (cancelled.getAsBoolean()) return List.of();
+        if (scores.length == 0) return visible(ranked);
+        float best = Float.NEGATIVE_INFINITY;
+        for (float score : scores) best = Math.max(best, score);
         for (int i = 0; i < close.size(); i++) {
             Choice c = close.get(i);
             // A fluent continuation can break a tie without overruling a very different path.
@@ -282,8 +266,9 @@ public final class Decoder {
     // and a language-assisted beam that can rescue a word with a poor lift.
     private Collection<Template> retrieve(float[] trace, float length, float[] starts, float[] ends,
                                           boolean language) {
-        PriorityQueue<Proposal> paths = new PriorityQueue<>(PATH_BEAM, LOWEST.reversed());
-        PriorityQueue<Proposal> joint = new PriorityQueue<>(LANGUAGE_BEAM, LOWEST.reversed());
+        int pathBeam = PATH_BEAM * beams, languageBeam = LANGUAGE_BEAM * beams;
+        PriorityQueue<Proposal> paths = new PriorityQueue<>(pathBeam, LOWEST.reversed());
+        PriorityQueue<Proposal> joint = new PriorityQueue<>(languageBeam, LOWEST.reversed());
         float[] near = new float[26];
         for (int i = 0; i < 26; i++) {
             Point key = profile.predicted((char)('a'+i), 1);
@@ -302,7 +287,7 @@ public final class Decoder {
                     int n = t.letters.length();
                     float delta = (t.length-length)/(length+t.length+1);
                     float cost = edge + 1.25f * square(delta);
-                    if (paths.size() == PATH_BEAM && cost > paths.peek().cost + MAX_BONUS) continue;
+                    if (paths.size() == pathBeam && cost > paths.peek().cost + MAX_BONUS) continue;
                     // Discount one missed interior letter. Order is checked in the second pass.
                     float sum = 0, worst = 0;
                     for (int k = 1; k < n-1; k++) {
@@ -311,10 +296,10 @@ public final class Decoder {
                         worst = Math.max(worst, d);
                     }
                     cost += .39f * (sum - .6f*worst) / Math.max(1,n-2);
-                    offer(paths, PATH_BEAM, t, cost);
-                    if (language && (t.token >= 0 || personal.contains(t.word))
-                            && (joint.size() < LANGUAGE_BEAM || cost <= joint.peek().cost + MAX_BONUS))
-                        offer(joint, LANGUAGE_BEAM, t, cost - bonus(t));
+                    offer(paths, pathBeam, t, cost);
+                    if (language && (modeled(t) || personal.contains(t.word))
+                            && (joint.size() < languageBeam || cost <= joint.peek().cost + MAX_BONUS))
+                        offer(joint, languageBeam, t, cost - bonus(t));
                 }
             }
         }
@@ -324,8 +309,13 @@ public final class Decoder {
         return result;
     }
 
+    private boolean modeled(Template t) {
+        return t.en >= 0 && languages.english.token(t.en) >= 0
+                || t.de >= 0 && (languages.german.token(t.de) >= 0 || languages.german.common(t.de) > -11);
+    }
+
     private float bonus(Template t) {
-        float evidence = t.token < 0 ? -1 : model.evidence(t.word);
+        float evidence = languages.evidence(t.en, t.de);
         // Smooth saturation preserves differences among highly likely words.
         float preference = personal.contains(t.word) ? .095f : 0;
         return Math.min(MAX_BONUS, preference + MAX_BONUS *
@@ -444,7 +434,7 @@ public final class Decoder {
             }
         }
         if (!Float.isFinite(length) || length < .6f || length > 200) return List.of();
-        if (useLanguage) model.prepare(context);
+        if (useLanguage) languages.at(context);
         GestureTiming timing = GestureTiming.measure(swipe.samples());
         Alignment match = new Alignment(path, count, length, timing);
         float[] starts = new float[26], ends = new float[26];
@@ -455,10 +445,12 @@ public final class Decoder {
         }
         List<Choice> ranked = new ArrayList<>();
         float min = Float.POSITIVE_INFINITY;
+        Map<String, Float> fits = new HashMap<>(); // Many German words differ only in case or an umlaut.
         for (Template t : retrieve(match.trace,length,starts,ends,useLanguage)) {
-            String letters = t.letters;
-            float edge = starts[letters.charAt(0)-'a'] + ends[letters.charAt(letters.length()-1)-'a'];
-            float score = match.score(letters, edge, edge < .30f);
+            float score = fits.computeIfAbsent(t.letters, letters -> {
+                float edge = starts[letters.charAt(0)-'a'] + ends[letters.charAt(letters.length()-1)-'a'];
+                return match.score(letters, edge, edge < .30f);
+            });
             min = Math.min(score, min);
             ranked.add(new Choice(t.word, score, useLanguage ? bonus(t) : 0));
         }
@@ -472,32 +464,57 @@ public final class Decoder {
         ranked.sort(ORDER);
         List<Choice> finalists = ranked.subList(0, Math.min(ranked.size(), SHORTLIST));
         if (useLanguage && ranking == Ranking.CONTRAST)
-            resolveCloseCalls(finalists, model, personal);
+            resolveCloseCalls(finalists, languages::evidence, personal);
+        if (useLanguage && beams > 1) orderForms(finalists);
         return finalists;
+    }
+
+    // "fur" and "für" or "essen" and "Essen" have the same path, so only the language can choose between
+    // them. The capped bonus may have made them equal. Hand out their places by the uncapped score.
+    private void orderForms(List<Choice> ranked) {
+        Map<String, List<Integer>> places = new HashMap<>();
+        for (int i = 0; i < ranked.size(); i++)
+            places.computeIfAbsent(Spelling.path(ranked.get(i).word), w -> new ArrayList<>()).add(i);
+        for (List<Integer> group : places.values()) {
+            if (group.size() < 2) continue;
+            List<Choice> forms = new ArrayList<>(group.stream().map(ranked::get).toList());
+            if (forms.stream().anyMatch(c -> personal.contains(c.word))) continue;
+            Map<String, Float> scores = new HashMap<>();
+            for (Choice c : forms) scores.put(c.word, languages.score(c.word));
+            List<Choice> sorted = new ArrayList<>(forms);
+            sorted.sort(Comparator.comparing(c -> -scores.get(c.word)));
+            for (int i = 0; i < forms.size(); i++) {
+                Choice place = forms.get(i);
+                ranked.set(group.get(i), new Choice(sorted.get(i).word, place.pathCost, place.languageBonus));
+            }
+        }
     }
 
     // The bounded prior can compress two highly probable words into a tie.
     // Only reopen a close decision when the raw model strongly disagrees.
     // Recenter on the strongest nearby word, retaining the same absolute cap.
-    static void resolveCloseCalls(List<Choice> ranked, WordModel model, Set<String> personal) {
+    interface Evidence { float of(String word); } // NaN without a model output.
+
+    static void resolveCloseCalls(List<Choice> ranked, Evidence model, Set<String> personal) {
         if (ranked.size() < 2) return;
         Choice winner = ranked.get(0);
         float limit = winner.cost() + .10f;
-        if (winner.pathCost <= .025f || ranked.get(1).cost() > limit || !model.ids.containsKey(winner.word)) return;
-        float leader = model.evidence(winner.word), best = leader;
+        if (winner.pathCost <= .025f || ranked.get(1).cost() > limit || Float.isNaN(model.of(winner.word))) return;
+        float leader = model.of(winner.word), best = leader;
         if (personal.contains(winner.word)) return;
         int end = 1;
         while (end < ranked.size() && ranked.get(end).cost() <= limit) {
             String word = ranked.get(end++).word;
             // A user-supplied preference has no comparable model logit.
             if (personal.contains(word)) return;
-            if (model.ids.containsKey(word)) best = Math.max(best, model.evidence(word));
+            float value = model.of(word);
+            if (!Float.isNaN(value)) best = Math.max(best, value);
         }
         if (best - leader < 3f) return;
         for (int i = 0; i < end; i++) {
             Choice c = ranked.get(i);
-            if (!model.ids.containsKey(c.word)) continue;
-            float gap = best - model.evidence(c.word);
+            float gap = best - model.of(c.word);
+            if (Float.isNaN(gap)) continue;
             float bonus = MAX_BONUS * (float)Math.max(0, 1 - LANGUAGE_SCALE * gap);
             ranked.set(i, new Choice(c.word, c.pathCost, bonus));
         }
@@ -532,10 +549,14 @@ public final class Decoder {
         if (ranked.isEmpty()) return List.of();
         Choice winner = ranked.get(0);
         if (winner.pathCost > .91f) return List.of();
-        // Don't fill the strip with unrelated words just to display three.
-        int shown = 1;
-        while (shown < Math.min(ranked.size(), 3) && ranked.get(shown).cost() <= winner.cost() + .40f)
-            shown++;
-        return List.copyOf(ranked.subList(0, shown));
+        // Don't fill the strip with unrelated words just to display three. A form that only differs in
+        // its capital comes last, because the strip is short and Shift is easy.
+        List<Choice> shown = new ArrayList<>(), forms = new ArrayList<>();
+        for (Choice c : ranked) {
+            if (shown.size() == 3 || c.cost() > winner.cost() + .40f) break;
+            (shown.stream().anyMatch(s -> s.word.equalsIgnoreCase(c.word)) ? forms : shown).add(c);
+        }
+        for (Choice c : forms) if (shown.size() < 3) shown.add(c);
+        return List.copyOf(shown);
     }
 }

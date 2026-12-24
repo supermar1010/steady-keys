@@ -21,8 +21,10 @@ public final class Board {
 
     public static final String DELETE_WORD = "delete_word", SHIFT = "shift", DELETE = "delete", MODE = "mode",
             EMOJI = "emoji", ENTER = "enter", MORE = "more", PAD = "pad";
-    public static final Board LETTERS = new Board("qwertyuiop", "asdfghjkl", "zxcvbnm", SHIFT);
-    public static final Board EMAIL = new Board("qwertyuiop", "asdfghjkl", "zxcvbnm", SHIFT, "_", "@");
+    public static final Board LETTERS = new Board("qwertzuiop", "asdfghjkl", "yxcvbnm", SHIFT);
+    public static final Board EMAIL = new Board("qwertzuiop", "asdfghjkl", "yxcvbnm", SHIFT, "_", "@");
+    /** The letters up to 0.15.2. Only for drawing replays recorded on them. */
+    public static final Board OLD_LETTERS = new Board("qwertyuiop", "asdfghjkl", "zxcvbnm", SHIFT);
     public static final Board PHONE = new Board(new String[][]{
             {"1","2","3",DELETE}, {"4","5","6","+"}, {"7","8","9","*"}, {"#","0",MODE,ENTER}});
     /** Matches the first symbol page of Gboard's German layout. */
@@ -35,8 +37,12 @@ public final class Board {
     public static final Board OLD_EXTRA = new Board("~`|•√π÷×¶∆", "£¢€¥^°={}","\\_<>[]*", MORE);
 
     /** Replays and exported rounds store the position in this list. Only ever append to it. */
-    public static final List<Board> LAYERS = List.of(LETTERS, OLD_SYMBOLS, OLD_EXTRA, SYMBOLS, EXTRA, NUMBERS);
-    public int layer() { return Math.max(0, LAYERS.indexOf(this)); }
+    public static final List<Board> LAYERS = List.of(OLD_LETTERS, OLD_SYMBOLS, OLD_EXTRA, SYMBOLS, EXTRA, NUMBERS, LETTERS);
+    public int layer() { return LAYERS.contains(this) ? LAYERS.indexOf(this) : LAYERS.indexOf(LETTERS); }
+    /** Names the letter positions in saved game rounds. Rounds without a name come from the older one. */
+    public static final String LAYOUT = "steady-de-qwertz-v1", OLD_LAYOUT = "steady-en-qwerty-v1";
+    /** Whether a round recorded on the older letters says something about this key's position. */
+    public static boolean kept(char c) { return c != 'y' && c != 'z'; }
 
     public final List<Key> keys;
     private final Point[] centers = new Point[26];
@@ -98,5 +104,5 @@ public final class Board {
         return null;
     }
 
-    public static Point center(char c) { return LETTERS.centers[c - 'a']; }
+    public static Point center(char c) { return LETTERS.centers[Spelling.base(c) - 'a']; }
 }

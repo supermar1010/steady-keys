@@ -2,17 +2,23 @@ package dev.steady.keys.core;
 
 import java.util.Locale;
 
-/** The first item is committed by holding and releasing without sliding. */
+/**
+ * The first item is committed by holding and releasing without sliding. That is the umlaut or ß on
+ * the keys that have one, and the digit on the rest of the top row.
+ */
 public final class Variants {
     private Variants() {}
     private static final String[] DIGITS = {"1","2","3","4","5","6","7","8","9","0"};
 
     public static String digit(String key) {
-        int col = "qwertyuiop".indexOf(key);
+        int col = "qwertzuiop".indexOf(key);
         return col < 0 || key.length()!=1 ? "" : DIGITS[col];
     }
 
-    public static String forKey(String key, boolean upper) {
+    public static String forKey(String key, boolean upper) { return forKey(key, upper, upper); }
+
+    /** No word starts with ß, so only capitals throughout ask for ẞ. */
+    public static String forKey(String key, boolean upper, boolean all) {
         String extras = switch (key) {
             case "q" -> "θ";
             case "w" -> "ωŵ";
@@ -24,7 +30,7 @@ public final class Variants {
             case "i" -> "íìîïīį∞∫";
             case "o" -> "öóòôõøœō°";
             case "p" -> "πφ¶∏";
-            case "a" -> "áàâäãåæāα∀";
+            case "a" -> "äáàâãåæāα∀";
             case "s" -> "ßśšşσ∑§";
             case "d" -> "δΔðđď∂°";
             case "f" -> "ƒφ";
@@ -66,7 +72,11 @@ public final class Variants {
             case "3" -> "³¾";
             default -> "";
         };
-        if (upper) extras = extras.replace('ß','ẞ').replace("δΔ","Δ").toUpperCase(Locale.ROOT);
-        return digit(key) + extras;
+        String first = "ou".contains(key) && !key.isEmpty() ? extras.substring(0, 1) : "";
+        extras = first + digit(key) + extras.substring(first.length());
+        if (!upper) return extras;
+        extras = extras.replace("δΔ","Δ");
+        if (all) return extras.replace('ß','ẞ').toUpperCase(Locale.ROOT);
+        return extras.startsWith("ß") ? "ß" + extras.substring(1).toUpperCase(Locale.ROOT) : extras.toUpperCase(Locale.ROOT);
     }
 }

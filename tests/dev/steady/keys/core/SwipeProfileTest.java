@@ -62,7 +62,7 @@ public final class SwipeProfileTest {
             check(fold.spread(axis) == changed.spread(axis) && fold.spread(axis) > 0, "uncertainty leak");
 
         String dir = "app/src/main/assets/";
-        Decoder d = new Decoder(new FileInputStream(dir+"en_context.wmlm"), new FileInputStream(dir+"english.txt"));
+        Decoder d = new Decoder(name -> new FileInputStream(dir + name));
         // Context now resolves the .90-key shift even without calibration.
         check(best(d, path("were", .90f), "They").equals("were"), "missed the close contextual choice");
         List<Point> shifted = path("were", 1f);

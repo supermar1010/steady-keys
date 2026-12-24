@@ -8,16 +8,28 @@ import java.util.regex.*;
 import java.util.function.BooleanSupplier;
 
 /**
- * Single-worker inference for the pinned English WMLM v1 export. Each token advances
+ * Single-worker inference for a pinned WMLM v1 export, one model per language. Each token advances
  * six causal transformer layers. Gestures score a shortlist. Next-word prediction scores all displayable words.
  */
 final class WordModel {
     private static final int WIDTH = 256, HEAD = 64, FF = 768, WINDOW = 40;
     static final int WORDS = 24576;
-    private static final String SHA256 = "fef5aae9cbf11bd290ea5dd2817cc65d098072f4585f073f9c557d2ce674f040";
+    /** Both exports have the same shapes and tensor order. */
+    enum Export {
+        ENGLISH("fef5aae9cbf11bd290ea5dd2817cc65d098072f4585f073f9c557d2ce674f040", 4000),
+        GERMAN("4fe6d6b44af85eafcda1458f6e30f991033cd96177d9f77ddf5695d294845beb", 8000);
+        final String sha256;
+        final int common; // Everyday words come first, though the German order leans toward news.
+        Export(String sha256, int common) {
+            this.sha256 = sha256;
+            this.common = common;
+        }
+    }
+    private final int common;
     private static final Pattern TOKEN = Pattern.compile("[\\p{L}\\p{N}]+(?:['-][\\p{L}\\p{N}]+)*");
 
     final Map<String, Integer> ids = new HashMap<>();
+    private final BitSet pieces = new BitSet();
     private final Matrix embedding;
     private final float[] positions, bias;
     private final Layer[] layers = new Layer[6];
@@ -27,7 +39,7 @@ final class WordModel {
     private final float[] projected = new float[3 * WIDTH], attended = new float[WIDTH];
     private final float[] expanded = new float[FF], weights = new float[WINDOW];
     private float background, total = Float.NaN;
-    private static final int COMMON = 4000, STRIDE = 8, RECENT = 24;
+    private static final int STRIDE = 8, RECENT = 24;
 
     // Comparing word boundaries alternates between a few contexts. Keep their outputs.
     private record Key(int[] tokens) {
@@ -47,7 +59,8 @@ final class WordModel {
         @Override protected boolean removeEldestEntry(Map.Entry<Key, Output> eldest) { return size() > RECENT; }
     };
 
-    WordModel(InputStream stream) throws IOException {
+    WordModel(InputStream stream, Export export) throws IOException {
+        common = export.common;
         MessageDigest hash;
         try {
             hash = MessageDigest.getInstance("SHA-256");
@@ -66,7 +79,9 @@ final class WordModel {
             for (int i = 0; i < WORDS; i++) {
                 byte[] bytes = new byte[Short.toUnsignedInt(Short.reverseBytes(in.readShort()))];
                 in.readFully(bytes);
-                ids.put(new String(bytes, StandardCharsets.UTF_8), i);
+                String word = new String(bytes, StandardCharsets.UTF_8);
+                ids.put(word, i);
+                if (word.startsWith("▁") || word.startsWith("##")) pieces.set(i);
                 offset += 2 + bytes.length;
             }
             in.readFully(new byte[(-offset) & 3]);
@@ -75,8 +90,8 @@ final class WordModel {
             bias = floats(in, WORDS);
             for (int i = 0; i < layers.length; i++) layers[i] = new Layer(in);
             output = new Norm(in);
-            if (in.read() != -1 || !new java.math.BigInteger(1, hash.digest()).toString(16).equals(SHA256))
-                throw new IOException("Unexpected English model. Run tools/assets.py");
+            if (in.read() != -1 || !new java.math.BigInteger(1, hash.digest()).equals(new java.math.BigInteger(export.sha256, 16)))
+                throw new IOException("Unexpected " + export + " model. See tools/assets.py and tools/fetch-german");
         }
     }
 
@@ -99,9 +114,15 @@ final class WordModel {
 
         float dot(int row, float[] x) {
             int start = row * cols;
-            float sum = 0;
-            for (int j = 0; j < cols; j++) sum += data[start + j] * x[j];
-            return sum * scales[row];
+            // Four independent sums let the CPU overlap the additions.
+            float a = 0, b = 0, c = 0, d = 0;
+            for (int j = 0; j < cols; j += 4) {
+                a += data[start + j] * x[j];
+                b += data[start + j + 1] * x[j + 1];
+                c += data[start + j + 2] * x[j + 2];
+                d += data[start + j + 3] * x[j + 3];
+            }
+            return (a + b + c + d) * scales[row];
         }
     }
 
@@ -215,7 +236,7 @@ final class WordModel {
             }
         }
         if (continuation) return tokens.stream().limit(3).mapToInt(Integer::intValue).toArray();
-        // Neutral register, general text field, English, start of sentence.
+        // Neutral register, general text field, the model's only language, start of sentence.
         int n = Math.min(WINDOW - 4, tokens.size());
         int[] result = Arrays.copyOf(new int[]{5, 8, 12, 1}, 4 + n);
         for (int i = 0; i < n; i++) result[i + 4] = tokens.get(tokens.size() - n + i);
@@ -274,8 +295,8 @@ final class WordModel {
     private float total() {
         if (Float.isNaN(total)) {
             double sum = 0, rest = 0;
-            for (int id = 0; id < COMMON; id++) sum += Math.exp(logit(id));
-            for (int id = COMMON; id < WORDS; id += STRIDE) rest += Math.exp(logit(id));
+            for (int id = 0; id < common; id++) sum += Math.exp(logit(id));
+            for (int id = common; id < WORDS; id += STRIDE) rest += Math.exp(logit(id));
             total = (float)Math.log(sum + rest * STRIDE);
             Output saved = recent.get(new Key(current));
             if (saved != null) saved.total = total;
@@ -283,11 +304,14 @@ final class WordModel {
         return total;
     }
 
-    /** Natural log probability, or NaN for a spelling without a whole-word output. */
-    float logProbability(String word) {
-        Integer id = ids.get(word);
-        return id == null ? Float.NaN : logit(id) - total();
-    }
+    /** Natural log probability of an output. */
+    float logProbability(int id) { return logit(id) - total(); }
+
+    /** Turns log probabilities into evidence relative to a typical word. */
+    float contrast() { return total() - background; }
+
+    /** Whether an output is only the beginning of a word, or a later part of one. */
+    boolean piece(int id) { return pieces.get(id); }
 
     // The model is causal. Compare how well each proposed spelling predicts
     // the same following tokens, stopping at sentence boundaries.

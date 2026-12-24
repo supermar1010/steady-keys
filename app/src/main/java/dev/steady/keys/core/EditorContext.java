@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 
 /** Snapshot relative to Android's surrounding-text window. An unknown offset is never a document position. */
 public record EditorContext(String text, int offset, int start, int end) {
-    private static final Pattern WORD = Pattern.compile("(?<![\\p{L}\\p{N}_])[a-zA-Z]+(?:['’][a-zA-Z]+)*(?![\\p{L}\\p{N}_])");
+    private static final Pattern WORD = Pattern.compile("(?<![\\p{L}\\p{N}_])["+Spelling.LETTERS+"]+(?:['’]["+Spelling.LETTERS+"]+)*(?![\\p{L}\\p{N}_])");
 
     public String before() { return text.substring(0, start); }
     public int absolute(int index) { return offset < 0 ? -1 : offset + index; }

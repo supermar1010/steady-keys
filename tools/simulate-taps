@@ -1,5 +1,5 @@
 #!/bin/sh
-# Replay synthetic typists. Options: --deck for game sentences, --all for each miss, then a strength from 1 to 3.
+# Replay synthetic typists. Options: corpus files instead of tools/tap-corpus.txt, --deck for game sentences, --all for each miss, then a strength from 1 to 3.
 set -eu
 cd "$(dirname "$0")/.."
 . ./tools/env.sh

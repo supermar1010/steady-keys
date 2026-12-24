@@ -79,7 +79,7 @@ public final class TimingTest {
         timing();
         confidence();
         String base="app/src/main/assets/";
-        Decoder decoder = new Decoder(new FileInputStream(base+"en_context.wmlm"),new FileInputStream(base+"english.txt"));
+        Decoder decoder = new Decoder(name -> new FileInputStream(base + name));
         Swipe held=glide(150,false);
         Crossing.Trace trace=new Crossing.Trace(100,150,held.samples());
         check(GameGuess.filter(trace).swipe().equals(held),"game and IME motion mismatch");

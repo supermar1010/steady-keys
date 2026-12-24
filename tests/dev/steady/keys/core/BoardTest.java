@@ -48,6 +48,22 @@ public final class BoardTest {
         check(pad.equals(List.of("+ 1 2 3 delete", "- 4 5 6  ", ", 7 8 9 /", "mode more 0 . enter")), pad.toString());
     }
 
+    private static void letters() {
+        List<String> rows = rows(Board.LETTERS, false);
+        check(rows.equals(List.of("q w e r t z u i o p", "a s d f g h j k l", "shift y x c v b n m delete",
+                "mode , emoji   . enter")), rows.toString());
+        check(rows(Board.OLD_LETTERS, false).get(0).equals("q w e r t y u i o p"), "old replays");
+        // The umlaut comes first, so a short hold is enough. Digits and accents stay.
+        for (String key : List.of("aä", "oö", "uü", "sß", "Sß", "AÄ", "OÖ", "UÜ")) {
+            String base = key.substring(0, 1);
+            check(Variants.forKey(base.toLowerCase(), Character.isUpperCase(base.charAt(0)), false).charAt(0) == key.charAt(1), key);
+        }
+        check(Variants.forKey("s", true, true).startsWith("ẞ"), "caps lock");
+        check(Variants.forKey("o", false).startsWith("ö9") && Variants.forKey("u", false).startsWith("ü7"), "digits");
+        for (char c = 'a'; c <= 'z'; c++) check(Board.kept(c) == (c != 'y' && c != 'z'), "moved " + c);
+        check(Board.center('ü').equals(Board.center('u')) && Board.center('ß').equals(Board.center('s')), "one key each");
+    }
+
     private static void reachable() {
         StringBuilder all = new StringBuilder();
         for (Board board : List.of(Board.SYMBOLS, Board.EXTRA))
@@ -63,17 +79,18 @@ public final class BoardTest {
 
     /** These numbers are in saved replays. */
     private static void layers() {
-        List<Board> boards = List.of(Board.LETTERS, Board.OLD_SYMBOLS, Board.OLD_EXTRA,
-                Board.SYMBOLS, Board.EXTRA, Board.NUMBERS);
+        List<Board> boards = List.of(Board.OLD_LETTERS, Board.OLD_SYMBOLS, Board.OLD_EXTRA,
+                Board.SYMBOLS, Board.EXTRA, Board.NUMBERS, Board.LETTERS);
         for (int i = 0; i < boards.size(); i++) {
             check(Board.LAYERS.get(i) == boards.get(i), "replay layer " + i);
             check(boards.get(i).layer() == i, "recorded layer " + i);
         }
-        check(Board.EMAIL.layer() == 0, "unlisted layer");
+        check(Board.EMAIL.layer() == 6, "unlisted layer");
     }
 
     public static void main(String[] args) {
         layout();
+        letters();
         reachable();
         layers();
         System.out.println("Symbol pages, number pad, reachability and replay layers passed.");

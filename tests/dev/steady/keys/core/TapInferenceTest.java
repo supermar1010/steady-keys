@@ -31,7 +31,7 @@ public final class TapInferenceTest {
 
     public static void main(String[] args) throws Exception {
         String dir="app/src/main/assets/";
-        d=new Decoder(new FileInputStream(dir+"en_context.wmlm"),new FileInputStream(dir+"english.txt"));
+        d=new Decoder(name -> new FileInputStream(dir + name));
 
         // One word beats two words that happen to fit.
         expect("we can't leave ","wihtout","without");
@@ -95,9 +95,9 @@ public final class TapInferenceTest {
         check(d.rankTaps("fawn","the deer and her ",edge).correction(3)==null,"context");
 
         // Several taps can miss in the same direction.
-        Point[] shifted=centers("yjr");
+        Point[] shifted=centers("zjr");
         for (int i=0;i<3;i++) toward(shifted,i,Board.center("the".charAt(i)),.45f);
-        check("the".equals(d.rankTaps("yjr","close ",shifted).correction(3)),"shifted hand");
+        check("the".equals(d.rankTaps("zjr","close ",shifted).correction(3)),"shifted hand");
 
         // Shorthand is neither a typo nor a suggestion.
         for (String s:List.of("lol","omg","idk","btw","wifi")) expect("",s,null);
@@ -117,7 +117,7 @@ public final class TapInferenceTest {
         // word brings back the original taps. 
         String[][] torn={{"she was very exci ted ","she was very excited "},
                 {"i want to rwmem ber ","i want to remember "},{"that is imprt ant ","that is important "},
-                {"we saw yhe dog ","we saw the dog "},{"i like yhe red one ","i like the red one "}};
+                {"we saw zhe dog ","we saw the dog "},{"i like zhe red one ","i like the red one "}};
         for (String[] t:torn) check(type(t[0]).equals(t[1]),t[0]+"became "+type(t[0]));
         // The same with a thumb that drifts left. N is hit on the top edge of Space.
         String drift="were lka bing ";

@@ -29,8 +29,7 @@ public final class Compare {
 
     public static void main(String[] args) throws IOException {
         String assets = "app/src/main/assets/";
-        Decoder d = new Decoder(new FileInputStream(assets + "en_context.wmlm"),
-                new FileInputStream(assets + "english.txt"));
+        Decoder d = new Decoder(name -> new FileInputStream(assets + name));
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
         long lastRound = -1;
         SwipeProfile fitted = SwipeProfile.GENERIC;

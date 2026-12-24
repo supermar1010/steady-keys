@@ -28,7 +28,7 @@ public final class TapProfileTest {
         check(profile.ratio(' ','n',new Point(6.9f,3.01f))<profile.ratio(' ','n',new Point(6.9f,3.6f)),"inverse space");
         check(profile.ratio('.',' ',new Point(7.53f,3.2f))<profile.ratio('.',' ',new Point(8.1f,3.32f)),"period");
         String dir="app/src/main/assets/";
-        Decoder d=new Decoder(new FileInputStream(dir+"en_context.wmlm"),new FileInputStream(dir+"english.txt"));
+        Decoder d=new Decoder(name -> new FileInputStream(dir + name));
         d.setTapProfile(profile);
         var run=new TapRun();
         String text="";
