@@ -525,10 +525,10 @@ final class Typing implements KeysView.Listener {
         } else commitKey(key,trace,point);
     }
 
-    /** "i" is only a pronoun in English. */
+    /** "i" is only a pronoun in English. A missing capital there is worse than an extra one in German. */
     private boolean german(EditorContext at) {
         Decoder d=decoder;
-        return d!=null && at!=null && d.germanShare(at.before())>.6f;
+        return d!=null && at!=null && d.germanShare(at.before())>.8f;
     }
 
     @Override public void beginCursor() {

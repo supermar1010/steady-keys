@@ -45,7 +45,7 @@ final class TapSuggestions {
             boolean german=german();
             if (p==Float.POSITIVE_INFINITY) p=german && valid(word) ? RARE+(word.equals(Spelling.capitalize(word)) ? 0 : 1) :
                     // Few names or abbreviations run past eight letters. Two joined words often do, but German joins them on purpose.
-                    UNKNOWN+UNKNOWN_LETTER*word.length()+Math.max(0,word.length()-8)*languages.share(languages.english);
+                    UNKNOWN+UNKNOWN_LETTER*word.length()+Math.max(0,word.length()-8)*Math.min(1,2*languages.share(languages.english));
             return languages.isPersonal(word) ? Math.min(p,PERSONAL) : p;
         }
 
@@ -147,7 +147,7 @@ final class TapSuggestions {
         heads.sort(Comparator.comparingDouble(Head::score).thenComparing(Head::word).thenComparing(Head::next));
         Map<Integer,List<TapSearch.Match>> tails=new HashMap<>();
         Set<String> tested=new HashSet<>();
-        int rivals=languages.undecided() ? 8 : 5;
+        int rivals=languages.undecided() ? 10 : 5;
         for (Head h:heads) {
             if (s.hopeless(h.score) || tested.size()==rivals) break;
             if (!tested.add(h.word)) continue;

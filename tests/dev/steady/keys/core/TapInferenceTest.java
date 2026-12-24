@@ -63,6 +63,8 @@ public final class TapInferenceTest {
         // Even a centered Space can stand for a letter when the pieces make no sense.
         expect("","nor al","normal");
         expect("we were ","plannu g","planning");
+        // At the start neither language is likelier, which leaves less room between the readings.
+        expect("","novodybknows","nobody knows");
         // Three words can run together.
         Point[] joined=centers("aboutnthenbeach");
         for (int i:new int[]{5,9}) joined[i]=new Point(6.9f,2.9f);
