@@ -43,7 +43,7 @@ Open them from the app icon, from Android’s keyboard list, or from the gear ab
 
 - Hold the spacebar and drag to move the cursor.
 - Hold a letter for accents and digits.
-- Hold backspace to delete whole words.
+- Hold backspace to delete whole words, or slide left from it to highlight several and lift to delete them.
 - Tap inside a word you swiped to see other choices for it.
 - Tap the smiley to browse or search emoji.
 
