@@ -1,0 +1,28 @@
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
+    <Preference android:key="setup" android:persistent="false" android:title="@string/setup_enable" />
+    <PreferenceCategory android:title="@string/settings_typing">
+        <ListPreference android:key="correction" android:persistent="false"
+            android:title="@string/settings_correction" android:dialogTitle="@string/settings_correction"
+            android:entries="@array/correction_names" android:entryValues="@array/correction_values" />
+        <SwitchPreference android:key="sentence_caps" android:defaultValue="true"
+            android:title="@string/sentence_caps" />
+        <Preference android:key="words" android:persistent="false" android:title="@string/settings_words" />
+        <Preference android:key="tips" android:persistent="false" android:title="@string/settings_tips"
+            android:summary="@string/tips_detail" />
+    </PreferenceCategory>
+    <PreferenceCategory android:title="@string/settings_about">
+        <Preference android:key="privacy" android:persistent="false" android:selectable="false"
+            android:title="@string/settings_privacy" android:summary="@string/privacy_detail" />
+        <Preference android:key="licenses" android:persistent="false" android:title="@string/settings_licenses" />
+        <Preference android:key="version" android:persistent="false" android:selectable="false"
+            android:title="@string/settings_version" />
+    </PreferenceCategory>
+    <PreferenceCategory android:title="@string/settings_developer">
+        <SwitchPreference android:key="developer" android:persistent="false"
+            android:title="@string/developer_tools" android:summary="@string/developer_detail" />
+        <Preference android:key="practice" android:persistent="false" android:dependency="developer"
+            android:title="@string/settings_practice" android:summary="@string/practice_detail" />
+        <Preference android:key="replays" android:persistent="false" android:dependency="developer"
+            android:title="@string/settings_replays" />
+    </PreferenceCategory>
+</PreferenceScreen>

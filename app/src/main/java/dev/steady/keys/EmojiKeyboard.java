@@ -49,6 +49,7 @@ final class EmojiKeyboard extends LinearLayout {
     private final Consumer<Runnable> afterInput;
     private static final String[] LEVELS={"Off","Careful","Balanced","Bold"};
     private final Switch sentenceCaps;
+    private final View developer;
     private final LinearLayout picker, tabs, results, searchBar;
     private final HorizontalScrollView previews;
     private final TextView searchButton, queryText, clear, empty;
@@ -185,7 +186,14 @@ final class EmojiKeyboard extends LinearLayout {
         addRow(panel,shortcuts,44);
         TextView replay=action("Developer  ·  Snapshots & replay","Developer snapshots and replay",this::openCapture);
         replay.setBackground(surface(context.getColor(R.color.key_surface)));
+        TextView all=action("All settings","All settings",() -> {
+            close();
+            SettingsActivity.open(context);
+        });
+        all.setBackground(surface(context.getColor(R.color.key_surface)));
+        addRow(panel,all,44);
         addRow(panel,replay,44);
+        developer=replay;
         deck.addView(settings,MATCH_PARENT,MATCH_PARENT);
 
         LinearLayout options=column();
@@ -500,6 +508,7 @@ final class EmojiKeyboard extends LinearLayout {
     private void openSettings() {
         keys.cancel();
         strength.setProgress(KeyboardSettings.correction(getContext()));
+        developer.setVisibility(KeyboardSettings.developer(getContext()) ? VISIBLE : GONE);
         settings.scrollTo(0,0);
         capture.setVisibility(GONE);
         snapshot.setVisibility(GONE);

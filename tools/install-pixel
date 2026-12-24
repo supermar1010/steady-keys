@@ -9,4 +9,4 @@ if ! adb -d get-state >/dev/null; then
 fi
 ./gradlew :app:assembleDebug
 adb -d install -r app/build/outputs/apk/debug/app-debug.apk
-adb -d shell am start -W -n dev.steady.keys/.PracticeActivity
+adb -d shell am start -W -n dev.steady.keys/.SettingsActivity

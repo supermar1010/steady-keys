@@ -13,4 +13,8 @@
         <item name="android:windowLightNavigationBar">@bool/light_keyboard</item>
         <item name="android:navigationBarColor">@color/panel</item>
     </style>
+    <style name="Theme.Settings" parent="android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowLightStatusBar">@bool/light_keyboard</item>
+        <item name="android:windowLightNavigationBar">@bool/light_keyboard</item>
+    </style>
 </resources>

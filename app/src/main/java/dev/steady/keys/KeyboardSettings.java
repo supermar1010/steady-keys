@@ -19,6 +19,14 @@ final class KeyboardSettings {
     static void sentenceCaps(Context context, boolean enabled) {
         prefs(context).edit().putBoolean("sentence_caps", enabled).apply();
     }
+    /** Off hides the games, replays and snapshot controls, and stops the snapshot buffer. */
+    static boolean developer(Context context) {
+        return prefs(context).getBoolean("developer_tools", BuildConfig.DEBUG);
+    }
+    static void developer(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("developer_tools", enabled).apply();
+        if (!enabled) snapshots(context, false);
+    }
     static boolean snapshots(Context context) {
         return prefs(context).getBoolean("developer_snapshots", false);
     }

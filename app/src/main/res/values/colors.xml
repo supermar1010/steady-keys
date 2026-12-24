@@ -20,4 +20,5 @@
     <color name="success_bg">#D9F5EC</color>
     <color name="warn_bg">#FFEBD9</color>
     <bool name="light_keyboard">true</bool>
+    <color name="launcher">#5049BD</color>
 </resources>

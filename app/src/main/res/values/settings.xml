@@ -1,0 +1,48 @@
+<resources>
+    <string name="setup_enable">Turn on Steady Keys</string>
+    <string name="setup_enable_detail">Opens Android’s keyboard list. Your current keyboard stays selected.</string>
+    <string name="setup_choose">Switch to Steady Keys</string>
+    <string name="setup_choose_detail">It’s turned on. Choose it to start typing.</string>
+    <string name="setup_in_use">Steady Keys is your keyboard</string>
+    <string name="setup_in_use_detail">Tap to choose a different one</string>
+    <string name="settings_typing">Typing</string>
+    <string name="settings_correction">Autocorrection</string>
+    <string-array name="correction_names">
+        <item>Off</item>
+        <item>Careful</item>
+        <item>Balanced</item>
+        <item>Bold</item>
+    </string-array>
+    <string-array name="correction_values" translatable="false">
+        <item>0</item>
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+    </string-array>
+    <string-array name="correction_details">
+        <item>Off. Suggestions still appear above the keys.</item>
+        <item>Careful. Only fixes clear typos.</item>
+        <item>Balanced</item>
+        <item>Bold. For fast typing. Changes more names and slang.</item>
+    </string-array>
+    <string name="settings_words">My words</string>
+    <string name="words_none">Add names and spellings to keep as typed</string>
+    <plurals name="words_saved">
+        <item quantity="one">%1$d word</item>
+        <item quantity="other">%1$d words</item>
+    </plurals>
+    <string name="settings_tips">Typing tips</string>
+    <string name="tips_detail">Swiping, undo, cursor and emoji</string>
+    <string name="tips">• Tap keys, or slide through the letters of a word to swipe it.\n\n• Press backspace right after a correction to get back what you typed.\n\n• Hold the spacebar and drag to move the cursor.\n\n• Tap the smiley beside the spacebar for emoji.\n\n• Tap the gear above Q to change settings or switch keyboards.</string>
+    <string name="settings_about">About</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="privacy_detail">Works offline and has no internet permission. What you type stays on this device.</string>
+    <string name="settings_licenses">Open-source licenses</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_developer">Advanced</string>
+    <string name="developer_tools">Developer tools</string>
+    <string name="developer_detail">For measuring and improving the keyboard</string>
+    <string name="settings_practice">Practice and typing games</string>
+    <string name="practice_detail">Record practice typing and calibrate to your touch</string>
+    <string name="settings_replays">Saved replays</string>
+</resources>

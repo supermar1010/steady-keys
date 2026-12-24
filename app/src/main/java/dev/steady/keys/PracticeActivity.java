@@ -1,13 +1,10 @@
 package dev.steady.keys;
 
 import android.app.Activity;
-import android.content.ComponentName;
 import android.content.Intent;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.text.InputType;
 import android.view.*;
 import android.view.inputmethod.*;
@@ -16,7 +13,7 @@ import dev.steady.keys.core.Board;
 import dev.steady.keys.core.SwipeProfile;
 import static android.view.ViewGroup.LayoutParams.*;
 
-/** A local editor for testing without granting system keyboard access. */
+/** Developer tools: a local editor for testing without granting system keyboard access, games and calibration. */
 public final class PracticeActivity extends Activity {
     private int INK, MUTED, ACCENT, TINT;
     private Typing typing;
@@ -117,7 +114,7 @@ public final class PracticeActivity extends Activity {
         keyboardStatus = text("", 13, MUTED, false);
         identity.addView(keyboardStatus);
         part(title, identity, 12);
-        keyboardAction = button("", false, this::setupKeyboard);
+        keyboardAction = button("", false, () -> KeyboardSetup.open(this));
         keyboardAction.setMinimumWidth(dp(92));
         title.addView(keyboardAction, WRAP_CONTENT, dp(48));
         item(content, title, 0, 0);
@@ -192,19 +189,6 @@ public final class PracticeActivity extends Activity {
         item(content,touch,48,6);
         tapStatus=text("",14,MUTED,false);
         item(content,tapStatus,0,0);
-        item(content, text("Use in other apps", 18, INK, true), 0, 16);
-        item(content, text("Turn on Steady Keys in Android settings, then choose it from the keyboard picker. " +
-                "Look for the gray logo on the spacebar. Use the gear above Q to switch keyboards.",
-                15, MUTED, false), 0, 5);
-        LinearLayout settings = row();
-        part(settings, button("Android settings", false, () -> startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))), 0);
-        part(settings, button("Keyboard picker", false, () -> getSystemService(InputMethodManager.class)
-                .showInputMethodPicker()), 10);
-        item(content, settings, 50, 14);
-        item(content, text("Typing shortcuts", 18, INK, true), 0, 16);
-        item(content, text("Hold the spacebar and drag to move the cursor. Tap the smiley beside the spacebar to browse " +
-                "or search emoji. Passwords, email addresses, URLs and number fields use taps only.",
-                15, MUTED, false), 0, 5);
 
         typing = new Typing(this, () -> connection,
                 () -> getSystemService(InputMethodManager.class).showInputMethodPicker(), true);
@@ -235,36 +219,14 @@ public final class PracticeActivity extends Activity {
         if (hasFocus && keyboardAction != null) refreshKeyboard();
     }
 
-    private boolean keyboardEnabled() {
-        ComponentName ours = new ComponentName(this, SteadyIme.class);
-        for (InputMethodInfo ime : getSystemService(InputMethodManager.class).getEnabledInputMethodList())
-            if (ours.equals(ime.getComponent())) return true;
-        return false;
-    }
-
-    private boolean keyboardSelected() {
-        ComponentName ours = new ComponentName(this, SteadyIme.class);
-        if (Build.VERSION.SDK_INT >= 34) {
-            InputMethodInfo current = getSystemService(InputMethodManager.class).getCurrentInputMethodInfo();
-            return current != null && ours.equals(current.getComponent());
-        }
-        String id = Settings.Secure.getString(getContentResolver(), Settings.Secure.DEFAULT_INPUT_METHOD);
-        return id != null && ours.equals(ComponentName.unflattenFromString(id));
-    }
-
     private void refreshKeyboard() {
-        boolean enabled = keyboardEnabled();
-        boolean selected = enabled && keyboardSelected();
+        boolean enabled = KeyboardSetup.enabled(this);
+        boolean selected = enabled && KeyboardSetup.selected(this);
         keyboardStatus.setText(selected ? "Offline  ·  In use" : enabled ? "Offline  ·  Enabled" : "Offline  ·  Practice only");
         keyboardStatus.setTextColor(selected ? getColor(R.color.success) : MUTED);
         keyboardAction.setText(selected ? "Switch" : enabled ? "Choose" : "Enable");
         keyboardAction.setContentDescription(selected ? "Switch keyboards" :
                 enabled ? "Choose Steady Keys" : "Enable Steady Keys in Android settings");
-    }
-
-    private void setupKeyboard() {
-        if (keyboardEnabled()) getSystemService(InputMethodManager.class).showInputMethodPicker();
-        else startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS));
     }
 
     private void refreshCalibration() {

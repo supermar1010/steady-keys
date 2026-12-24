@@ -33,7 +33,7 @@ final class MyWords {
         frame.addView(input);
         AlertDialog dialog = new AlertDialog.Builder(activity)
                 .setTitle("My words")
-                .setMessage("Add uncommon spellings for swiping. Only words you save here are stored on this device.")
+                .setMessage("These spellings are never corrected, and you can swipe them. They stay on this device.")
                 .setView(frame)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Save", null)

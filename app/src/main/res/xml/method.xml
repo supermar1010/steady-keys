@@ -1,5 +1,5 @@
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
-    android:settingsActivity="dev.steady.keys.PracticeActivity"
+    android:settingsActivity="dev.steady.keys.SettingsActivity"
     android:supportsSwitchingToNextInputMethod="true">
     <subtype android:imeSubtypeLocale="en_US" android:languageTag="en-US"
         android:imeSubtypeMode="keyboard" android:isAsciiCapable="true" />
