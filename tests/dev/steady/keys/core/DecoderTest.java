@@ -22,7 +22,7 @@ public final class DecoderTest {
     }
 
     private static void board() {
-        for (Board b : List.of(Board.LETTERS, Board.SYMBOLS, Board.EXTRA, Board.EMAIL, Board.PHONE,
+        for (Board b : List.of(Board.LETTERS, Board.SYMBOLS, Board.EXTRA, Board.NUMBERS, Board.EMAIL, Board.PHONE,
                 Board.number(false,false), Board.number(false,true), Board.number(true,true), Board.number(true,false))) {
             for (Board.Key key : b.keys) {
                 Point p = key.center();

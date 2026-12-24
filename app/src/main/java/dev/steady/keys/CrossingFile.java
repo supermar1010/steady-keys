@@ -242,7 +242,7 @@ final class CrossingFile {
             JSONObject e=events.getJSONObject(i);
             String key=e.getString("key");
             if (e.getString("result").startsWith("Hold")) return;
-            if (key.equals("enter") || key.equals("mode") || key.equals("more")) continue;
+            if (key.equals("enter") || key.equals("mode") || key.equals("more") || key.equals(Board.PAD)) continue;
             if (key.equals("delete")) {
                 if (!points.isEmpty()) {
                     points.remove(points.size()-1);

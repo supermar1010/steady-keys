@@ -13,7 +13,7 @@ def sequence(row):
         key = a["key"]
         if a["result"].startswith(("Hold", "Cancelled", "Move cursor")):
             return None
-        if key in ("mode", "more", "enter"):
+        if key in ("mode", "more", "pad", "enter"):
             continue
         if key == "delete":
             keys.append(("\b", a))

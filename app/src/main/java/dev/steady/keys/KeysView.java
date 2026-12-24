@@ -59,7 +59,7 @@ final class KeysView extends View {
         resultVisible=result;
         replay=a;
         layoutButton=true;
-        board=a.layer==1 ? SYMBOLS : a.layer==2 ? EXTRA : LETTERS;
+        board=LAYERS.get(a.layer);
         automatic=a.upper;
         allowSwipe=true;
         Sample down=a.path.get(0);
@@ -233,7 +233,7 @@ final class KeysView extends View {
         return switch (value) {
             case DELETE -> "⌫";
             case MODE -> primary == PHONE ? (board == PHONE ? "#+=" : "123") : board == primary ? "?123" : "ABC";
-            case MORE -> board == SYMBOLS ? "=\\<" : "?123";
+            case MORE -> board == SYMBOLS || board == OLD_SYMBOLS ? "=\\<" : "?123";
             case EMOJI -> searching ? "ABC" : "’";
             case ENTER -> searching ? "Find" : action;
             case ".com" -> value;
@@ -324,6 +324,12 @@ final class KeysView extends View {
             if (recorder == null && key.row() == 0 && key.letter() && row >= 34*density) {
                 label(c, Variants.digit(value), x + wide - 10*density, y + Math.min(13*density, row*.21f),
                         wide*.3f, Math.min(10, row*.19f/density), (secondary & 0xffffff) | 0x90000000, false);
+            }
+            if (PAD.equals(value)) {
+                float line = Math.min(8*density, row*.16f);
+                label(c, "1 2", x + wide/2, y + row/2 - line, wide - 10*density, 14, ink, true);
+                label(c, "3 4", x + wide/2, y + row/2 + line, wide - 10*density, 14, ink, true);
+                continue;
             }
             String text = caption(value);
             label(c, text, x + wide / 2, y + row / 2, wide - 10 * density,
@@ -489,7 +495,7 @@ final class KeysView extends View {
             String label = switch (value) {
                 case DELETE -> "Backspace";
                 case ENTER -> "Return";
-                case MODE, MORE -> "Switch symbols";
+                case MODE, MORE, PAD -> "Switch symbols";
                 case " " -> "Space";
                 default -> gliding ? "Swipe" : "Tap  ·  " + caption(value);
             };
@@ -507,6 +513,7 @@ final class KeysView extends View {
             finishing = false;
             shift.clear();
         } else if (MORE.equals(value)) board = board == SYMBOLS ? EXTRA : SYMBOLS;
+        else if (PAD.equals(value)) board = NUMBERS;
         else if (!repeated) {
             if (EMOJI.equals(value) && !searching && !allowSwipe) value = "'";
             sendKey(value, pressed.letter() ? letterMode : ShiftState.Mode.AUTO);
