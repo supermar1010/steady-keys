@@ -4,7 +4,7 @@ name: Build fork APK
 
 on:
   push:
-    branches: [main, fork]
+    branches: [main]
   workflow_dispatch:
 
 permissions: {}
