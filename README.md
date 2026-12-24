@@ -1,6 +1,14 @@
 # Steady Keys
 
-An English keyboard for Android that lets you type fast and sloppily and fixes the mistakes. Tap or swipe. It runs entirely on your phone, requests no permissions and has no internet access.
+I built this because I am constantly frustrated by the GBoard keyboard. Swipe gestures frequently suggest words that are entirely nonsensical, sometimes not even of the right part of speech, and preferring these over the correct match.
+
+Secondly, GBoard uses predictive key target resizing. Letter by letter, it estimates what it thinks your next tap will be, and enlarges the hit target of favored keys. Perhaps it made sense as a crutch when smartphones were new and no one had yet adapted to touchscreen keyboards, but I think this is entirely inappropriate in 2026. Adaptive key resizing means that the targets are constantly moving, invisibly and unpredictably. Moreover it is often the case that common letters shadow the true letter choice, turning an otherwise valid tap into a typo. This gets worse earlier in words, where there is less disambiguating context.
+
+Steady Keys addresses both of these issues. Swipe prediction uses a small language model, local to your phone. Word likelihoods are fused with gesture-based word candidates. Key targets never change size, making individual taps consistent and predictable. Mis-taps are then corrected at the end of the word, again based on full language model context and letter likelihoods from precise tap coordinates.
+
+Correction heuristics were tuned on my own actual typing. This repo includes a game for typing sentences; the exact gestures and predictions are recorded for analysis. Additionally, a developer setting can be enabled which buffers all recent keystrokes and gestures, so that mispredictions can be captured and played back in slow motion in the moment, when they happen. This data is stored local to the phone, and deleted quickly unless explicitly snapshotted and saved.
+
+I used these two gesture capturing methods to build up a library of many common typing and prediction algorithm errors. If the app feels bad in any way, you can use these tools too and turn your agent on fixing them. (If you make good improvements, send me a PR!) See below for making good use of the capture tools.
 
 <p>
 <img src="docs/keyboard.png" width="250" alt="Steady Keys in light mode">
@@ -11,7 +19,7 @@ An English keyboard for Android that lets you type fast and sloppily and fixes t
 - **Corrections that use context.** A small language model on the phone weighs where you touched against what makes sense in the sentence. It fixes several slips in one word, missing and stray spaces, and the previous word once the next one settles it: “were leaving” becomes “we’re leaving”, and “were you” stays.
 - **Easy to overrule.** Press backspace right after a correction to get back exactly what you typed.
 - **Keys that stay put.** Tap targets never move or resize behind your back.
-- **Private.** What you type is never sent anywhere or used to learn about you. Nothing is saved unless you add it to **My words** or record it with the developer tools.
+- **Private.** The app requests no permissions and has no internet access. What you type is never sent anywhere or used to learn about you. Nothing is saved unless you add it to **My words** or record it with the developer tools.
 
 This is experimental software. It only knows English and the QWERTY layout, and it isn’t ready for screen readers. It needs Android 12 or newer.
 
@@ -36,6 +44,13 @@ Open them from the app icon, from Android’s keyboard list, or from the gear ab
 - Hold backspace to delete whole words.
 - Tap inside a word you swiped to see other choices for it.
 - Tap the smiley to browse or search emoji.
+
+## Capture tools
+
+Turn on **Developer tools** in the settings first.
+
+- **[Play the games](docs/DEVELOPING.md#sky-routes-and-night-crossing)** to record sentences as you naturally type them, then [compare the results](docs/DEVELOPING.md#inspecting-rounds-on-the-mac) on a computer.
+- **[Save a snapshot](docs/DEVELOPING.md#saving-and-reviewing-a-typing-issue)** when something goes wrong in everyday typing, and play it back in slow motion.
 
 ## Contributing
 
