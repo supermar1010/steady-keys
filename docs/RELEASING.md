@@ -12,7 +12,7 @@
 5. Push the commit, then publish the APK and its checksum.
 
    ```sh
-   gh release create v0.15.0 build/release/steady-keys-0.15.0.apk build/release/steady-keys-0.15.0.apk.sha256
+   gh release create vX.Y.Z build/release/steady-keys-X.Y.Z.apk build/release/steady-keys-X.Y.Z.apk.sha256
    ```
 
 ## The signing key

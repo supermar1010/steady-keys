@@ -134,12 +134,30 @@ public final class ShiftTest extends Instrumentation {
             tap(288,2840); tap(504,2228); tap(144,2434); tap(648,2228);
             tap(576,2640); tap(792,2228);
             expect("12.3,4@5'y");
-            tap(108,2840); tap(288,2640); tap(72,2228);
-            tap(108,2840); tap(432,2640); tap(216,2228);
-            tap(108,2840); tap(1008,2640); tap(360,2228);
-            tap(108,2840); tap(1152,2640); tap(504,2228);
-            tap(108,2840); tap(864,2640); tap(648,2228);
-            expect("12.3,4@5'y!q?w:e;r\"t");
+            clear();
+            // Marks can repeat. The space brings the letters back.
+            tap(108,2840); tap(288,2640); tap(288,2640); tap(432,2640); tap(780,2840); tap(72,2228);
+            expect("!!? q");
+            clear();
+            // So does Return.
+            tap(108,2840); tap(1008,2640); tap(1330,2840); tap(216,2228);
+            expect(":\nw");
+            clear();
+            // A time or a score keeps the digits, even across a space.
+            tap(108,2840); tap(1224,2228); tap(1008,2640); tap(360,2228); tap(1368,2228); tap(780,2840); tap(72,2228);
+            expect("9:30 1");
+            tap(108,2840); tap(72,2228);
+            expect("9:30 1q");
+            clear();
+            // Going back to letters by hand forgets the mark.
+            tap(108,2840); tap(1152,2640); tap(108,2840); tap(360,2228); tap(108,2840); tap(780,2840); tap(504,2228);
+            expect(";e 4");
+            tap(108,2840); tap(108,2840); tap(864,2640); tap(648,2228);
+            expect(";e 4\"t");
+            clear();
+            // The mark still corrects the word before it.
+            type("teh"); tap(108,2840); tap(288,2640); tap(288,2640); tap(780,2840); tap(72,2228);
+            expect("the!! q");
             clear();
             tap(108,2840); tap(108,2640);
             touch(ACTION_DOWN,576,2640); SystemClock.sleep(430); touch(ACTION_UP,576,2640);
@@ -198,13 +216,13 @@ public final class ShiftTest extends Instrumentation {
             type("i wonder what astra will do.next?");
             expect("I wonder what astra will do next?");
             clear();
-            // Roll onto Q with the second finger before releasing the exclamation mark.
+            // Roll onto Q with the second finger before releasing the quote.
             tap(108,2840);
-            touch(ACTION_DOWN,288,2640);
-            touch(ACTION_POINTER_DOWN | (1 << ACTION_POINTER_INDEX_SHIFT),288,2640,72,2228);
-            touch(ACTION_POINTER_UP | (1 << ACTION_POINTER_INDEX_SHIFT),288,2640,72,2228);
-            touch(ACTION_UP,288,2640);
-            expect("!q");
+            touch(ACTION_DOWN,864,2640);
+            touch(ACTION_POINTER_DOWN | (1 << ACTION_POINTER_INDEX_SHIFT),864,2640,72,2228);
+            touch(ACTION_POINTER_UP | (1 << ACTION_POINTER_INDEX_SHIFT),864,2640,72,2228);
+            touch(ACTION_UP,864,2640);
+            expect("\"q");
             clear();
             // Sentence caps off. Only a newly typed, completed pronoun changes.
             tap(1080,2228); tap(1008,2640); tap(780,2840);

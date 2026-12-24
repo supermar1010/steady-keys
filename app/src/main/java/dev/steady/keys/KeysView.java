@@ -96,6 +96,7 @@ final class KeysView extends View {
     }
     private Board board = LETTERS, primary = LETTERS;
     private boolean automatic, gliding, repeated, allowSwipe;
+    private boolean finishing; // The symbol page closes at the next space.
     private Key pressed;
     private int pointer = -1, slot = -1;
     private float col, strip, row;
@@ -150,7 +151,7 @@ final class KeysView extends View {
     void configure(Board layout, boolean enableSwipe, String enter, boolean layoutButton) {
         this.layoutButton = layoutButton;
         cancel();
-        searching = false;
+        searching = finishing = false;
         board = layout;
         primary = layout == SYMBOLS ? LETTERS : layout;
         shift.clear();
@@ -162,6 +163,7 @@ final class KeysView extends View {
     void search(boolean enabled) {
         cancel();
         searching = enabled;
+        finishing = false;
         shift.clear();
         board = LETTERS;
         invalidate();
@@ -502,6 +504,7 @@ final class KeysView extends View {
             listener.swipe(stroke.finish(), letterMode);
         } else if (MODE.equals(value)) {
             board = board == primary ? SYMBOLS : primary;
+            finishing = false;
             shift.clear();
         } else if (MORE.equals(value)) board = board == SYMBOLS ? EXTRA : SYMBOLS;
         else if (!repeated) {
@@ -515,9 +518,18 @@ final class KeysView extends View {
                 ? new Board.Point(pressX/col,(pressY-strip)/row) : null;
         listener.tap(value, mode, point);
         // Keep numeric separators, code, passwords and special layouts on their page.
-        if ((allowSwipe || log.game) && !searching && board == SYMBOLS && value.length() == 1 &&
-                "!?'\":;".indexOf(value.charAt(0)) >= 0)
-            board = primary;
+        if (!allowSwipe && !log.game || searching || board == primary) return;
+        // A letter usually follows a quote or an apostrophe. Other marks can repeat, as in "?!",
+        // or lead to digits, as in 9:30, so they wait for the space.
+        if (board == SYMBOLS && ("'".equals(value) || "\"".equals(value))) showLetters();
+        else if (value.length() == 1 && "!?:;".contains(value)) finishing = true;
+        else if (value.length() == 1 && Character.isDigit(value.charAt(0))) finishing = false;
+        else if (finishing && (" ".equals(value) || ENTER.equals(value))) showLetters();
+    }
+
+    private void showLetters() {
+        board = primary;
+        finishing = false;
     }
 
     // Capture batched historical events and repeated coordinates before normal filtering.
@@ -624,6 +636,7 @@ final class KeysView extends View {
                     actionRecord=log.finish("Pick  ·  "+choices[slot]);
                     if (actionRecord!=null) { actionRecord.choices=choices; actionRecord.key="pick"; }
                     listener.choose(slot);
+                    if (finishing) showLetters();
                 }
                 else release();
                 clearStroke(true);
