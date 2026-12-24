@@ -51,10 +51,10 @@ sleep .6
 tap 240 2040
 check_text "They we're"
 tap 216 2228
-check_text "They we'rew"
+check_text "They we're w"
 # The logo and name share the normal spacebar hit target.
 tap 650 2844
-check_text "They we'rew "
+check_text "They we're w "
 # NO_SUGGESTIONS is a chat field, not a password.
 tap 500 955
 sleep .5

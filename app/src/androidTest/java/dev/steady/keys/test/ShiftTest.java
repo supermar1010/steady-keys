@@ -155,6 +155,14 @@ public final class ShiftTest extends Instrumentation {
             tap(108,2840); tap(108,2840); tap(864,2640); tap(648,2228);
             expect(";e 4\"t");
             clear();
+            // A word chosen from the strip is finished. Letters start another, punctuation attaches.
+            type("teh"); SystemClock.sleep(700); tap(770,2040);
+            expect("the");
+            type("dog"); SystemClock.sleep(700);
+            expect("the dog");
+            tap(770,2040); tap(1152,2840);
+            expect("the dogs.");
+            clear();
             // The mark still corrects the word before it.
             type("teh"); tap(108,2840); tap(288,2640); tap(288,2640); tap(780,2840); tap(72,2228);
             expect("the!! q");

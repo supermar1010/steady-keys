@@ -430,7 +430,8 @@ final class Typing implements KeysView.Listener {
         EditorContext after = cursor(ic);
         if (after != null && after.before().endsWith(selected)) {
             confirmed = after;
-            if (word.value().isEmpty()) edits.prediction(after);
+            // The word is finished, so the next letter starts another one.
+            edits.prediction(after);
         }
         selectionChanged();
     }

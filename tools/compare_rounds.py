@@ -59,7 +59,7 @@ def main():
         n = len(records)
         print(f"{title:27} {correct:5}/{n:<6} {strip:6}/{n:<6} {opening:6}/{starts:<6} {fixed:8} / {lost}")
     print("Profile count mismatches:", sum(c != r["profileCount"] for r,c,_ in records))
-    for version, index in [("0.4.0", 0), ("0.5.0", 3), ("0.6.0", 4), ("0.7.0", 4), ("0.8.0", 4), ("0.9.0", 4), ("0.9.1", 4), ("0.9.2", 4), ("0.10.0", 4), ("0.10.1", 4), ("0.11.0", 4), ("0.11.1", 4), ("0.12.0", 4), ("0.12.1", 4), ("0.13.0", 4), ("0.14.0", 4), ("0.15.0", 4), ("0.15.1", 4)]:
+    for version, index in [("0.4.0", 0), ("0.5.0", 3), ("0.6.0", 4), ("0.7.0", 4), ("0.8.0", 4), ("0.9.0", 4), ("0.9.1", 4), ("0.9.2", 4), ("0.10.0", 4), ("0.10.1", 4), ("0.11.0", 4), ("0.11.1", 4), ("0.12.0", 4), ("0.12.1", 4), ("0.13.0", 4), ("0.14.0", 4), ("0.15.0", 4), ("0.15.1", 4), ("0.15.2", 4)]:
         subset = [(r,res) for r,_,res in records if r.get("decoderVersion","0.4.0") == version]
         if subset:
             matches = sum(r["choices"] == res[index] for r,res in subset)
