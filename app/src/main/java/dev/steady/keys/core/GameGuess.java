@@ -16,7 +16,8 @@ public record GameGuess(String route, List<String> words) {
         Swipe swipe = builder.finish();
         Point first = swipe.points().get(0);
         Board.Key key = Board.LETTERS.hit(first.x(), first.y());
-        String route = key == null || !key.letter() ? "nonletter" : builder.gliding() ? "swipe" : "tap";
+        // The game only asks for swipes, so distance is enough here. SwipeGate has to rule out taps.
+        String route = key == null || !key.letter() ? "nonletter" : trace.excursion() >= .68f ? "swipe" : "tap";
         return new Stroke(route, swipe);
     }
 

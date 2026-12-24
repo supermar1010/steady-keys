@@ -17,6 +17,7 @@ import dev.steady.keys.core.CursorDrag;
 import dev.steady.keys.core.DeleteDrag;
 import dev.steady.keys.core.ShiftState;
 import dev.steady.keys.core.Swipe;
+import dev.steady.keys.core.SwipeGate;
 import dev.steady.keys.core.SwipeTrail;
 import java.util.*;
 import static dev.steady.keys.core.Board.*;
@@ -49,6 +50,7 @@ final class KeysView extends View {
     private final float density = getResources().getDisplayMetrics().density;
     private final CursorDrag drag = new CursorDrag(density);
     private final DeleteDrag slide = new DeleteDrag(density);
+    private final SwipeGate gate = new SwipeGate(density);
     private boolean navigating, searching;
     private boolean erasing, slideRefused;
     private float spaceX, spaceY, pressX, pressY;
@@ -102,7 +104,7 @@ final class KeysView extends View {
         }
     }
     private Board board = LETTERS, primary = LETTERS;
-    private boolean automatic, gliding, repeated, allowSwipe;
+    private boolean automatic, gliding, announced, repeated, allowSwipe;
     private boolean finishing; // The symbol page closes at the next space.
     private Key pressed;
     private int pointer = -1, slot = -1;
@@ -454,7 +456,7 @@ final class KeysView extends View {
         removeCallbacks(startCursor);
         removeCallbacks(repeatDelete);
         pressed = null;
-        navigating = gliding = repeated = slideRefused = false;
+        navigating = gliding = announced = repeated = slideRefused = false;
         pointer = slot = -1;
         touchedChoices = null;
         stroke.clear();
@@ -492,12 +494,18 @@ final class KeysView extends View {
             return;
         }
         if (!allowSwipe || !pressed.letter()) return;
+        gate.move(x, y, time);
         if (!stroke.add(new Sample(x / col, (y - strip) / row, time - downTime))) return;
         trail.add(x, y, time);
-        if (!gliding && stroke.gliding()) {
-            gliding = true;
-            listener.startStroke();
-        }
+        gliding = gate.started();
+        if (gate.clear()) announce();
+    }
+
+    // Preparing for a swipe drops the state a tap needs, so wait until it cannot be one.
+    private void announce() {
+        if (announced) return;
+        announced = true;
+        listener.startStroke();
     }
 
     // Works from a fresh press and from a hold that already erased some words.
@@ -513,8 +521,10 @@ final class KeysView extends View {
         listener.selectWords(words);
     }
 
-    private void release() {
+    /** The key under the lifted finger, or null when another finger ends the press. */
+    private void release(Key over) {
         if (pressed == null) return;
+        gliding &= gate.swipe(over != null && over != pressed && over.letter());
         if (erasing) {
             actionRecord=log.finish("Delete words");
             if (actionRecord!=null) actionRecord.key=DELETE_WORD;
@@ -545,6 +555,7 @@ final class KeysView extends View {
             if (actionRecord!=null) actionRecord.label=choice==null ? "Cancelled" : "Hold  ·  "+choice;
             if (choice != null) sendKey(choice, ShiftState.Mode.AUTO);
         } else if (gliding) {
+            announce();
             listener.swipe(stroke.finish(), letterMode);
         } else if (MODE.equals(value)) {
             board = board == primary ? SYMBOLS : primary;
@@ -640,9 +651,9 @@ final class KeysView extends View {
             float x = e.getX(changed), y = e.getY(changed);
             Key key = y < strip ? null : board.hit(x / col, (y - strip) / row);
             if (pointer != -1 && (key == null || !SHIFT.equals(key.value()))) {
-                if (gliding || navigating || alternates.active()) return true;
+                if (gliding && gate.clear() || navigating || alternates.active()) return true;
                 Board previous = board;
-                release();
+                release(null);
                 // A second finger can land before the punctuation key is lifted.
                 if (board != previous && y >= strip) key = board.hit(x / col, (y - strip) / row);
                 clearStroke();
@@ -665,6 +676,7 @@ final class KeysView extends View {
                 pressX = x;
                 pressY = y;
                 slide.start(x);
+                gate.start(x, y, downTime);
                 if (pressed != null && pressed.value().length()==1 && !" ".equals(pressed.value()))
                     postDelayed(showAlternates, 370);
                 if (pressed != null && pressed.letter()) letterMode = shift.letterDown();
@@ -689,7 +701,7 @@ final class KeysView extends View {
                     listener.choose(slot);
                     if (finishing) showLetters();
                 }
-                else release();
+                else release(board.hit(x / col, (y - strip) / row));
                 clearStroke(true);
             }
         }

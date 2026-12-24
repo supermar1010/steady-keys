@@ -20,10 +20,9 @@ public final class TimingTest {
             if (doubled) builder.add(sample);
             if (i==20) builder.add(new Sample(6.5f,.5f,100+dwell));
         }
-        check(builder.gliding(), "swipe gate");
         Swipe result = builder.finish();
         builder.clear();
-        check(builder.empty() && !builder.gliding() && !result.samples().isEmpty(), "stroke lifetime");
+        check(builder.empty() && !result.samples().isEmpty(), "stroke lifetime");
         return result;
     }
 
@@ -48,10 +47,7 @@ public final class TimingTest {
         settled.set(4,new Sample(8,.5f,1));
         check(GestureTiming.measure(settled) == GestureTiming.NONE, "bad time order");
         check(GestureTiming.measure(List.of()) == GestureTiming.NONE, "missing time");
-        Swipe.Builder tap = new Swipe.Builder();
-        tap.add(new Sample(1.98f,.5f,0));
-        tap.add(new Sample(1.98f,.5f,700));
-        check(!tap.gliding() && Board.LETTERS.hit(1.98f,.5f).value().equals("w"), "stationary tap changed");
+        check(Board.LETTERS.hit(1.98f,.5f).value().equals("w"), "stationary tap changed");
     }
 
     private static void confidence() {
