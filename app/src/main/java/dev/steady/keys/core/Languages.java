@@ -23,7 +23,10 @@ final class Languages {
             "keinem","keiner","mein","meine","meinen","meinem","meiner","dein","deine","deinen","deinem","deiner","sein",
             "seine","seinen","seinem","seiner","unser","unsere","unseren","unserem","unserer","euer","eure","euren","eurem",
             "der","die","das","den","dem","des","dieser","diese","dieses","diesen","diesem","jeder","jede","jedes","jeden",
-            "zum","zur","beim","vom","im","am","ins","ans","fürs","aufs","guten","gute","gutes","viel","welche","welcher","welches");
+            "guten","gute","gutes","viel","welche","welcher","welches");
+    // These leave little else but a noun, or an adjective that has no other form.
+    private static final Set<String> SURELY_NOUN=Set.of("zum","zur","beim","vom","im","am","ins","ans","fürs","aufs","seit","ohne",
+            "zwei","drei","vier","fünf","sechs","sieben","acht","neun","zehn","viele","einige","mehrere");
     private static final Set<String> BEFORE_VERB=Set.of("ich","du","er","wir","ihr","man","es","zu","nicht","bin","bist","ist",
             "sind","war","sehr","so","ganz","mal","schon","wieder","gerade","immer","noch","bisschen","und","dann","kann",
             "will","muss","soll","gerne","gern");
@@ -135,7 +138,8 @@ final class Languages {
         float odds=l.lean(entry);
         if (NOUN_PHRASES.contains(previous+" "+l.text(entry).toLowerCase(Locale.ROOT))) odds=5;
         else if (!l.formal(entry)) {
-            if (BEFORE_NOUN.contains(previous)) odds+=2.3f;
+            if (SURELY_NOUN.contains(previous)) odds+=4;
+            else if (BEFORE_NOUN.contains(previous)) odds+=2.3f;
             else if (BEFORE_VERB.contains(previous)) odds-=2.5f;
         }
         return -(float)Math.log1p(Math.exp(l.upper(entry) ? -odds : odds));

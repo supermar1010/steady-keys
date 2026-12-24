@@ -23,7 +23,7 @@ final class TapSuggestions {
             "lg","vg","mfg","glg","hdl","kp","ka","zb","evtl","vlt","iwie","iwas","jz","nh","bzw","usw","gg","sbf","ubf");
     // Below this share a language only lends words to the other one.
     private static final float GUEST=.35f;
-    private static final float UMLAUT_MARGIN=2.5f;
+    private static final float UMLAUT_MARGIN=1.5f;
     private static final int NEVER=4, BOLD=3, BALANCED=2, CAREFUL=1;
     private final Languages languages;
     TapSuggestions(Languages languages) { this.languages=languages; }
@@ -43,7 +43,7 @@ final class TapSuggestions {
         float language(String word) {
             float p=-languages.score(word);
             boolean german=german();
-            if (p==Float.POSITIVE_INFINITY) p=german && valid(word) ? RARE+(compound(word) || word.equals(Spelling.capitalize(word)) ? 0 : 1) :
+            if (p==Float.POSITIVE_INFINITY) p=german && valid(word) ? RARE+(word.equals(Spelling.capitalize(word)) ? 0 : 1) :
                     // Few names or abbreviations run past eight letters. Two joined words often do, but German joins them on purpose.
                     UNKNOWN+UNKNOWN_LETTER*word.length()+Math.max(0,word.length()-8)*languages.share(languages.english);
             return languages.isPersonal(word) ? Math.min(p,PERSONAL) : p;
@@ -278,6 +278,8 @@ final class TapSuggestions {
     // plain spelling could be. A word from the other language gives way if that language is unlikely here.
     private int restored(String keys,Reading best,float margin) {
         if (CHAT.contains(keys) && languages.share(languages.english)>=GUEST) return NEVER;
+        // "Uber" and "sus" are no German words in an English sentence. A capital does no harm there.
+        if (!german() && !best.text.equalsIgnoreCase(keys)) return NEVER;
         boolean plain=german() && languages.german.obscure(keys), shared=false;
         float share=plain ? languages.share(languages.german) : 0;
         for (Language l:languages.all()) if (has(l,keys)) {
@@ -286,7 +288,7 @@ final class TapSuggestions {
             shared|=has(l,best.text);
         }
         if (plain && languages.predicate() && !shared && best.text.equalsIgnoreCase(keys)) return NEVER;
-        if (!plain || share<GUEST) return margin>=1.5f ? CAREFUL : margin>=.5f ? BALANCED : NEVER;
+        if (!plain || share<GUEST) return margin>=1.5f ? CAREFUL : best.text.equalsIgnoreCase(keys) && margin>=(share<GUEST/2 ? 0 : .5f) ? BALANCED : NEVER;
         if (!shared) return margin>=5 && share<1-GUEST ? BALANCED : NEVER;
         return margin>=(best.text.equalsIgnoreCase(keys) ? 1.2f : UMLAUT_MARGIN) ? BALANCED : NEVER;
     }
@@ -355,6 +357,7 @@ final class TapSuggestions {
         s.at(left+a+" ");
         float literal=first+s.language(b)+(twice ? TapSearch.REPEATED : 0), kept=literal;
         var tails=whole(keys,points,next,limit(b.length()));
+        if (!german()) tails.removeIf(t->t.edits()==0 && !t.word().equalsIgnoreCase(b));
         for (var t:tails) kept=Math.min(kept,first+t.cost()+s.language(t.word())+(twice ? TapSearch.REPEATED : 0));
         s.best=kept;
         s.at(left);

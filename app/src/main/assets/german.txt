@@ -106366,6 +106366,7 @@ sedimentiert	64
 Sedimentschichten	62x
 Sedlmayr	61x
 Sedum	59
+See	130
 Seeadler	72
 Seealpen	62x
 Seeamt	50

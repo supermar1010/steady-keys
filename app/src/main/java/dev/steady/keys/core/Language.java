@@ -127,7 +127,8 @@ final class Language {
         float[] usual=l.usual("","ich","und","das ist","du","wir haben","in","aber","ich habe","der","was","bitte");
         // The vocabulary is lowercase. Whether a word can be a noun shows in what may precede it.
         float[] noun=l.usual("ein neuer","der erste","die neue","das kleine","mit meinem","einen guten","keine","unsere",
-                "im letzten","eine große","ein altes","dem ersten");
+                "im letzten","eine große","ein altes","dem ersten",
+                "seit drei","viele","die neuen","von den alten");
         float[] other=l.usual("ich","man","nicht","es ist","wir","und dann","er hat","sehr","sie","aber","ich will","das ist");
         try (BufferedReader in=reader(dictionary)) {
             for (String line;(line=in.readLine())!=null;) {

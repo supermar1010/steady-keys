@@ -62,7 +62,7 @@ LOANS = "Account App Backup Barbecue Browser Brunch Budget Bug Burger Call Chat 
 # One of the two forms is so rare that it is almost always a mistake.
 LOWER = "lecker bisschen albern doppelt"
 UPPER = "hause käse gift deal style sorge dank matte wand braut kraft box predigt schuld last"
-DROP = "are want these same take made most see seen first after put go net beg poul"
+DROP = "are want these same take made most seen first after put go net beg poul"
 # Contractions that none of the lists have.
 CONTRACTIONS = "gibt's geht's hab's ist's war's wird's wär's mach's macht's hat's wie's wenn's weil's dass's ob's tut's stimmt's"
 COLLOQUIAL = "gibts gehts habs wirds macht's nen ner nem hm hmm haha hihi hehe hey hi okay ok jep nö nee ne jo ach mega wg lidl " \
