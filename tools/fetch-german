@@ -1,0 +1,27 @@
+#!/usr/bin/env python3
+"""Download the pinned German model, which has its own non-commercial license and stays out of Git."""
+import hashlib
+from pathlib import Path
+from urllib.request import urlopen
+
+MODEL = ("https://huggingface.co/wasi-master/wmkeyboard-context-de/"
+         "resolve/986c9340a5fd3aacdcf547a66266d9928cb42f35/de_context.wmlm")
+SHA256 = "4fe6d6b44af85eafcda1458f6e30f991033cd96177d9f77ddf5695d294845beb"
+TARGET = Path(__file__).resolve().parents[1] / "app/src/main/assets/de_context.wmlm"
+
+
+def matches(data):
+    return hashlib.sha256(data).hexdigest() == SHA256
+
+
+if __name__ == "__main__":
+    if TARGET.exists() and matches(TARGET.read_bytes()):
+        raise SystemExit(0)
+    print("Fetching the German model (CC BY-NC 4.0, non-commercial use only)")
+    with urlopen(MODEL, timeout=90) as response:
+        data = response.read(12_000_000)
+    if not matches(data):
+        raise SystemExit(f"Check the SHA-256 for {MODEL}")
+    part = TARGET.with_suffix(".part")
+    part.write_bytes(data)
+    part.replace(TARGET)

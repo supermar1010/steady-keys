@@ -20,3 +20,7 @@ crossing-*.json
 .env
 .env.*
 keystore.properties
+
+# CC BY-NC 4.0. Run tools/fetch-german.
+app/src/main/assets/de_context.wmlm
+app/src/main/assets/de_context.part
