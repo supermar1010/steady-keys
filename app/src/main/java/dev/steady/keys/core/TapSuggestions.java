@@ -254,7 +254,7 @@ final class TapSuggestions {
                 break;
             }
             if (dotted) level=Math.max(level,margin<4 ? NEVER : best.edits==1 ? BALANCED : BOLD);
-            if (foreign(correction) || personal || !Spelling.relaxed(keys).equals(keys) || typed.substring(1).chars().anyMatch(Character::isUpperCase)) level=NEVER;
+            if (foreign(correction) || personal || Spelling.drawnOut(keys,correction) || typed.substring(1).chars().anyMatch(Character::isUpperCase)) level=NEVER;
         }
         // Completions are for the strip. They never compete for an automatic change on Space.
         Map<String,Float> strip=new HashMap<>();
@@ -306,7 +306,7 @@ final class TapSuggestions {
     // The same keys with capitals, umlauts or ß. Nothing was mistyped, so this only depends on what else the
     // plain spelling could be. A word from the other language gives way if that language is unlikely here.
     private int restored(String keys,Reading best,float margin) {
-        if (CHAT.contains(keys) && languages.share(languages.english)>=GUEST) return NEVER;
+        if (CHAT.contains(keys) && (languages.share(languages.english)>=GUEST || !best.text.equalsIgnoreCase(keys))) return NEVER;
         // "Uber" and "sus" are no German words in an English sentence. A capital does no harm there.
         if (!german() && !best.text.equalsIgnoreCase(keys)) return NEVER;
         boolean plain=german() && languages.german.obscure(keys), shared=false;
@@ -368,7 +368,7 @@ final class TapSuggestions {
         int gap=keys.indexOf(' '), next=keys.lastIndexOf(' ')+1, n=keys.length();
         String a=keys.substring(0,gap), b=keys.substring(next);
         boolean twice=next-gap>1, upper=Character.isUpperCase(raw.charAt(0));
-        if (languages.isPersonal(a) || languages.isPersonal(b) || !Spelling.relaxed(a).equals(a) || gap<2 && !twice) return none;
+        if (languages.isPersonal(a) || languages.isPersonal(b) || Spelling.drawnOut(a,"") || gap<2 && !twice) return none;
 
         // The game or editor already changed this word, so its touches no longer line up.
         boolean settled=points!=null && points[0]==null;

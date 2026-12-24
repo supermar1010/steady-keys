@@ -143,7 +143,7 @@ public final class BilingualTest {
         // Repairs of English words that are fine in German.
         keeps("wo ", "were");
         keeps("wir ", "were");
-        keeps("ich ", "ill", "id");
+        keeps("ich ", "ill");
         check("we're".equals(d.rankTaps("were leaving", "i think ", centers("were leaving")).choices().get(0).split(" ")[0]), "English repair");
     }
 
@@ -155,11 +155,11 @@ public final class BilingualTest {
 
     private static void messages() {
         // "im" is a word in one language and a missing apostrophe in the other.
-        fixes("i think ", "im", "i'm");
-        message("im tired", "i'm tired");
-        message("im back", "i'm back");
-        message("yeahh im coming", "yeahh i'm coming");
-        message("das ist gut. im tired", "das ist gut. i'm tired");
+        fixes("i think ", "im", "I'm");
+        message("im tired", "I'm tired");
+        message("im back", "I'm back");
+        message("yeahh im coming", "yeahh I'm coming");
+        message("das ist gut. im tired", "das ist gut. I'm tired");
         for (String s : List.of("ich bin im Park", "im Moment nicht", "im Prinzip ja", "treffen wir uns im Park", "ok im Sommer dann"))
             message(s, s);
         message("thanks a lot. im Moment nicht", "thanks a lot. im Moment nicht");

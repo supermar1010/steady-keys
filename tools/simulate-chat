@@ -1,0 +1,9 @@
+#!/bin/sh
+# Everyday messages with common slips, per category. Add --all to list the misses.
+set -eu
+cd "$(dirname "$0")/.."
+. ./tools/env.sh
+out=build/simulate-chat
+mkdir -p "$out"
+javac --release 17 -encoding UTF-8 -d "$out" app/src/main/java/dev/steady/keys/core/*.java tools/CompareTaps.java tools/ChatTaps.java
+exec java -cp "$out" dev.steady.keys.core.ChatTaps "$@"

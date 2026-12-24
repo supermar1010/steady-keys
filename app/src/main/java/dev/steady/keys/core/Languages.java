@@ -217,7 +217,11 @@ final class Languages {
             int same=exact(l,word);
             if (l.bare(at)) continue;
             float p=same>=0 ? score(l,same) : score(l,at)-MISSING_CAPITAL;
-            result=add(result,l!=personal && l!=home && home!=null ? Math.min(p,l.prior+BORROWED) : p);
+            if (home!=null && l!=home && l!=personal) {
+                float form=l==german ? form(l,same>=0 ? same : at) : 0;
+                p=Math.min(p-form,l.prior+BORROWED)+form;
+            }
+            result=add(result,p);
         }
         return result;
     }

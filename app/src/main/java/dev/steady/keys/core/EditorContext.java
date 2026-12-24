@@ -23,6 +23,7 @@ public record EditorContext(String text, int offset, int start, int end) {
         return end == text.length() || endsPronoun(text.codePointAt(end));
     }
 
+    private static final Pattern PRONOUN = Pattern.compile("(?<![" + Spelling.LETTERS + "'])i(?='(?:m|d|ll|ve)\\b)");
     public static boolean endsPronoun(int cp) {
         return Character.isWhitespace(cp) || ".,!?;:)]}…\"'’”—".indexOf(cp) >= 0
                 || Character.getType(cp) == Character.OTHER_SYMBOL;
@@ -33,6 +34,7 @@ public record EditorContext(String text, int offset, int start, int end) {
             if (spelling.startsWith("i ")) spelling = "I" + spelling.substring(1);
             spelling = spelling.replace(" i ", " I ");
             if (spelling.endsWith(" i")) spelling = spelling.substring(0,spelling.length()-1) + "I";
+            spelling = PRONOUN.matcher(spelling).replaceAll("I");
             if (!Character.isUpperCase(value.charAt(0)))
                 return ShiftState.applyWord(spelling, ShiftState.Mode.AUTO, false);
             if (value.length() > 1 && value.equals(value.toUpperCase(Locale.ROOT)))

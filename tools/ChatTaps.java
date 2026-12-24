@@ -6,8 +6,8 @@ import java.util.*;
 
 /** Everyday messages with the usual slips: "category|typed|wanted" per line, one row of counts per category. */
 public class ChatTaps {
-    private static final java.util.regex.Pattern AUTOMATIC=java.util.regex.Pattern.compile("^\\p{Lu}|(?<=[.!?] )\\p{Lu}|\\bI\\b");
-    /** The keyboard capitalizes the first word and a lone "I" outside of what the replays cover. */
+    private static final java.util.regex.Pattern AUTOMATIC=java.util.regex.Pattern.compile("^\\p{Lu}|(?<=[.!?] )\\p{Lu}|\\bI\\b(?!')");
+    /** The keyboard capitalizes the first word and a lone "I" outside of what the replays cover. "I'm" is a correction. */
     private static String settle(String s) { return AUTOMATIC.matcher(s).replaceAll(m->m.group().toLowerCase(Locale.ROOT)); }
     private static Point center(char c) {
         return c==' ' ? new Point(5.4f,3.5f) : c<'a' || c>'z' ? null : Board.center(c);

@@ -68,6 +68,12 @@ public final class Spelling {
         return result==null ? s : result.toString();
     }
 
+    /** Whether the extra letters are on purpose, so that {@code word} would only take them away. */
+    static boolean drawnOut(String typed,String word) {
+        String s=relaxed(typed);
+        return !s.equals(typed) && (DRAWN_OUT.contains(s) || s.equalsIgnoreCase(word));
+    }
+
     static String capitalize(String word) {
         return word.isEmpty() ? word : Character.toUpperCase(word.charAt(0))+word.substring(1);
     }
