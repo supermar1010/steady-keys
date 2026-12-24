@@ -20,10 +20,17 @@ final class TapSuggestions {
     private static final Set<String> CHAT=Set.of("lol","lmao","omg","idk","btw","tbh","imo","pls","plz","thx","brb",
             "ngl","fyi","asap","wifi","rn","ur","tmrw","jk","nvm","ily","smh","irl","dm","fb","gif","app","apps","url","html",
             "eta","diy","bbq","ikr","wtf","bff","faq","pdf","usb","gps","ok","ty","np","hr","pm","am","tv","vs","mr","mrs","dr","st",
-            "lg","vg","mfg","glg","hdl","kp","ka","zb","evtl","vlt","iwie","iwas","jz","nh","bzw","usw","gg","sbf","ubf");
+            "lg","vg","mfg","glg","hdl","kp","ka","zb","evtl","vlt","iwie","iwas","jz","nh","bzw","usw","gg","sbf","ubf",
+            "ui","ux","qa","pr","cv","cpu","gpu","ram","ssd","aws","gcp","dns","vpn","ssh","sql","css","api","sdk","ios","cto",
+            "ceo","cfo","coo","gpa","phd","mba","bsc","msc","nyc","ufc","tmi","fam","bnb","lkw","pkw","ard","zdf","wdr","ndr",
+            "swr","mdr","rbb","cdu","csu","spd","fdp","afd","bvg","hbf","adac","bwl","vwl","std","min","nr","wlan","wg","bg","hh",
+            "ec","ice","nich","joa","nö","nee","jap","ey","nem","ner","nen","ma","isses","gehts","lia","lea","ole","bo","mo","jo",
+            "lu","udo","ida","ina","ada","leo","mia","kai");
     // Below this share a language only lends words to the other one.
     private static final float GUEST=.35f;
     private static final float UMLAUT_MARGIN=1.5f;
+    // A short word this unlikely gives way to one that is likelier by this much. Abbreviations stay below.
+    private static final float DOUBTFUL=12, CLEAR=6;
     private static final int NEVER=4, BOLD=3, BALANCED=2, CAREFUL=1;
     private final Languages languages;
     TapSuggestions(Languages languages) { this.languages=languages; }
@@ -232,8 +239,14 @@ final class TapSuggestions {
             boolean contraction=best.text.replace("'","").equals(keys);
             if (best.edits==0) level=restored(keys,best,margin);
             // Two-letter entries in the word lists include many abbreviations that are more often typos.
+            else if (n<=3 && !CHAT.contains(keys) && !best.gap && literal>=DOUBTFUL && margin>=CLEAR && rival>=2 && best.edits==1) level=Math.min(BALANCED,level);
+            else if (contraction && !apart(keys)) level=Math.min(level,margin>=4 ? BALANCED : margin>=2.5f ? BOLD : NEVER);
             else if (n==2 && !CHAT.contains(keys)) level=margin>=(contraction ? 5 : 6.5f) && best.edits==1 && !best.gap ? BOLD : NEVER;
-            else if (known) level=realWord(keys,best,margin,points);
+            else if (known) {
+                level=realWord(keys,best,margin,points);
+                // Borrowed words are rarely hit off center right next to an everyday word.
+                if (level==BOLD && rival>=2 && guest(keys)) level=BALANCED;
+            }
             // A rival that the taps don't support shouldn't keep a noun from getting its capital.
             if (level==NEVER && best.edits>0 && known && !dotted) for (Reading r:edits) if (r.edits==0) {
                 level=restored(keys,r,literal-r.score);
@@ -241,7 +254,7 @@ final class TapSuggestions {
                 break;
             }
             if (dotted) level=Math.max(level,margin<4 ? NEVER : best.edits==1 ? BALANCED : BOLD);
-            if (foreign(correction) || personal || typed.substring(1).chars().anyMatch(Character::isUpperCase)) level=NEVER;
+            if (foreign(correction) || personal || !Spelling.relaxed(keys).equals(keys) || typed.substring(1).chars().anyMatch(Character::isUpperCase)) level=NEVER;
         }
         // Completions are for the strip. They never compete for an automatic change on Space.
         Map<String,Float> strip=new HashMap<>();
@@ -262,6 +275,22 @@ final class TapSuggestions {
         if (level<NEVER && !best.contains(correction)) best.set(best.size()-1,correction);
         return new TapResult(best,level,level<NEVER ? correction : null);
     }
+
+    /** Whether English also has this contraction as a word without its apostrophe, such as "were" and "id". */
+    /** Whether only another language than the one being typed has this word. */
+    private boolean guest(String keys) {
+        Language home=languages.settled();
+        return home!=null && !CHAT.contains(keys) && !has(home,keys) && !has(home,Spelling.capitalize(keys));
+    }
+    private boolean foreign(String word,String context) {
+        languages.at(context);
+        return guest(word);
+    }
+    private boolean bare(String s) {
+        int at=languages.english.find(s);
+        return at>=0 && languages.english.bare(at);
+    }
+    private boolean apart(String keys) { return has(languages.english,keys); }
 
     private boolean missingCapital(String keys) {
         for (Language l:languages.all()) if (l.find(keys)>=0) return false;
@@ -339,7 +368,7 @@ final class TapSuggestions {
         int gap=keys.indexOf(' '), next=keys.lastIndexOf(' ')+1, n=keys.length();
         String a=keys.substring(0,gap), b=keys.substring(next);
         boolean twice=next-gap>1, upper=Character.isUpperCase(raw.charAt(0));
-        if (languages.isPersonal(a) || languages.isPersonal(b) || gap<2 && !twice) return none;
+        if (languages.isPersonal(a) || languages.isPersonal(b) || !Spelling.relaxed(a).equals(a) || gap<2 && !twice) return none;
 
         // The game or editor already changed this word, so its touches no longer line up.
         boolean settled=points!=null && points[0]==null;
@@ -347,6 +376,7 @@ final class TapSuggestions {
         s.at(left);
         boolean aKnown=known(a), bKnown=known(b);
         float first=s.language(a);
+        boolean doubtful=gap<=3 && first>=DOUBTFUL && !CHAT.contains(a);
         if (upper && s.language(Spelling.capitalize(a))<first) first=s.language(a=Spelling.capitalize(a));
         String typed=a;
         // A lone letter can be the start of a list or a label. Only attach it to a fragment,
@@ -413,8 +443,10 @@ final class TapSuggestions {
         if (best.gap) {
             boolean intact=aKnown && bKnown;
             if (margin>=(intact ? 3.5f : 2)) level=intact || best.edits>1 || margin<4 ? BOLD : BALANCED;
-        } else if (contraction) level=a.indexOf('\'')>=0 && !settled ? NEVER : margin>=4 ? BALANCED : margin>=2.5f ? BOLD : NEVER;
+        } else if (contraction) level=a.indexOf('\'')>=0 && !settled ? NEVER : margin>=(bare(a) ? 2 : 4) ? BALANCED : margin>=2.5f ? BOLD : NEVER;
         else if (settled) level=NEVER;
+        else if ((!aKnown || doubtful) && best.edits==1 && margin>=(first>=15 && best.taps<=TapSearch.MISSED_FIRST+.5f ? 3.3f : CLEAR)) level=BALANCED;
+        else if (gap<=3 && best.edits==1 && best.taps<=6 && margin>=CLEAR+2 && foreign(a,left+best.text+" ")) level=BALANCED;
         else if (!aKnown || a.length()==2 && !CHAT.contains(a) && margin>=6.5f) level=margin>=3 ? BOLD : NEVER;
         else if (points!=null && best.taps<=5 && margin>=6) level=BOLD;
         s.at(left+best.text+" ");

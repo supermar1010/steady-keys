@@ -1,0 +1,41 @@
+im|er ist im Urlaub|er ist im Urlaub
+im|im Grunde schon|im Grunde schon
+im|im Januar|im Januar
+im|wir essen im Garten|wir essen im Garten
+im|nein im Auto|nein im Auto
+im|im Kühlschrank ist noch was|im Kühlschrank ist noch was
+im|haha im Zug|haha im Zug
+im|im Winter ist es kalt|im Winter ist es kalt
+im|sie liegt im Krankenhaus|sie liegt im Krankenhaus
+im|im neuen Jahr|im neuen Jahr
+collision|die hat keine Zeit|die hat keine Zeit
+collision|war schön|war schön
+collision|so ein Mist|so ein Mist
+collision|also bis dann|also bis dann
+collision|was ist los|was ist los
+collision|bin schon da|bin schon da
+collision|am besten morgen|am besten morgen
+collision|hat er doch|hat er doch
+collision|in zehn Minuten|in zehn Minuten
+collision|will er nicht|will er nicht
+slip|ivh bin da|ich bin da
+slip|kaffee nd kuchen|Kaffee und Kuchen
+slip|nd du|und du
+slip|er its nicht da|er ist nicht da
+slip|ich hsbe keine Ahnung|ich habe keine Ahnung
+slip|bis spöter|bis später
+slip|ih weiß nicht|ich weiß nicht
+slip|das ist nict wahr|das ist nicht wahr
+slip|wie geht es dit|wie geht es dir
+slip|okk nd wann|okk und wann
+slip|eas ist das|was ist das
+slip|wo bis du|wo bist du
+slip|gute nacjt|gute Nacht
+slip|mit dre Bahn|mit der Bahn
+switch|talk to you soon. bis dqnn|talk to you soon. bis dann
+switch|that was fun. im Park war es schön|that was fun. im Park war es schön
+switch|are you there. ih weiß nicht|are you there. ich weiß nicht
+foreign|das ist mega cute|das ist mega cute
+foreign|ich muss das noch checken|ich muss das noch checken
+foreign|sie ist total busy|sie ist total busy
+foreign|i love schnitzel|I love Schnitzel

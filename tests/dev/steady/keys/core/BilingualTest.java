@@ -147,6 +147,47 @@ public final class BilingualTest {
         check("we're".equals(d.rankTaps("were leaving", "i think ", centers("were leaving")).choices().get(0).split(" ")[0]), "English repair");
     }
 
+    /** A whole message, with the following word free to settle the one before. */
+    private static void message(String typed, String result) {
+        String got = CompareTaps.replay(d, typed + " ", 2, centers(typed + " ")).strip();
+        check(got.equals(result), "[" + typed + "] became [" + got + "]");
+    }
+
+    private static void messages() {
+        // "im" is a word in one language and a missing apostrophe in the other.
+        fixes("i think ", "im", "i'm");
+        message("im tired", "i'm tired");
+        message("im back", "i'm back");
+        message("yeahh im coming", "yeahh i'm coming");
+        message("das ist gut. im tired", "das ist gut. i'm tired");
+        for (String s : List.of("ich bin im Park", "im Moment nicht", "im Prinzip ja", "treffen wir uns im Park", "ok im Sommer dann"))
+            message(s, s);
+        message("thanks a lot. im Moment nicht", "thanks a lot. im Moment nicht");
+        check(d.rankTaps("im", "", centers("im")).choices().contains("i'm"), "offered while undecided");
+        fixes("i ", "didnt", "didn't");
+        fixes("", "isnt", "isn't");
+        fixes("i ", "wasnt", "wasn't");
+        keeps("i ", "didn't", "wasn't");
+        // Short slips.
+        fixes("", "sk", "so");
+        fixes("that is ", "sk", "so");
+        fixes("i want ", "ti", "to");
+        message("ohh nd that that", "ohh and that that");
+        message("nd was machst du", "und was machst du");
+        message("du nd ich", "du und ich");
+        message("das its gut", "das ist gut");
+        message("dad ist gut", "das ist gut");
+        // Drawn-out words are on purpose, and say as much as the plain ones.
+        keeps("", "ohh", "yeahh", "okk", "sooo", "jaa", "heyy");
+        check(d.germanShare("yeahh ") == d.germanShare("yeah ") && d.germanShare("okk ") == .5f, "drawn out");
+        // Neither slips nor words of a settled language.
+        keeps("my ", "cv", "pc", "gpu");
+        keeps("meet ", "mo");
+        keeps("das ist echt ", "nice", "cute");
+        for (String s : List.of("she was ill last week", "the dog lost its ball", "jo and bo are in la", "der LKW ist da"))
+            message(s, s);
+    }
+
     private static void typos() {
         fixes("ich komme ", "mrogen", "morgen");
         fixes("ich habe es ", "vergesen", "vergessen");
@@ -192,6 +233,7 @@ public final class BilingualTest {
         umlauts();
         nouns();
         friends();
+        messages();
         typos();
         predictions();
         personal();

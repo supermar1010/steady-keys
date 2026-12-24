@@ -1,6 +1,6 @@
 package dev.steady.keys.core;
 
-import java.util.Locale;
+import java.util.*;
 
 /** Letters that taps and swipes can spell. The board only has a key for the base letter of the last five. */
 public final class Spelling {
@@ -48,6 +48,24 @@ public final class Spelling {
         String a=typed.toLowerCase(Locale.ROOT), b=word.toLowerCase(Locale.ROOT);
         for (int i=0;i<a.length();i++) if (extra(a.charAt(i)) && b.indexOf(a.charAt(i))<0) return false;
         return a.equals(b) || path(a).equals(path(b)) || expand(a,false).equals(expand(b,false)) || a.equals(expand(b,true));
+    }
+
+    private static final Set<String> DRAWN_OUT=Set.of("oh","ok","yeah","yes","yep","hey","hi","no","ja","ah","aw","hm","uh","ne","na","jo","yo","so",
+            "nein","omg","lol","wow","boah","ey","please","bitte","okay","haha","hallo","hello","bro","ups","mhm","ugh","ach","nice");
+    /** "ohh", "yesss" and "sooo" without the extra letters. Expects lowercase. */
+    static String relaxed(String s) {
+        int n=s.length(), from=n-1;
+        if (n<3) return s;
+        while (from>0 && s.charAt(from-1)==s.charAt(from)) from--;
+        String shorter=s.substring(0,from+1);
+        if (n-from>=2 && DRAWN_OUT.contains(shorter)) return shorter;
+        StringBuilder result=null;
+        for (int i=0;i<n;i++) {
+            boolean third=i>1 && s.charAt(i)==s.charAt(i-1) && s.charAt(i)==s.charAt(i-2) && Character.isLetter(s.charAt(i));
+            if (third && result==null) result=new StringBuilder(s.substring(0,i-1));
+            else if (result!=null && s.charAt(i)!=s.charAt(i-1)) result.append(s.charAt(i));
+        }
+        return result==null ? s : result.toString();
     }
 
     static String capitalize(String word) {

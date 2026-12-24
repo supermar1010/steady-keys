@@ -1,0 +1,132 @@
+contraction, start|im tired|I'm tired
+contraction, start|im on my way|I'm on my way
+contraction, start|im not sure yet|I'm not sure yet
+contraction, start|im at home now|I'm at home now
+contraction, start|im so sorry about that|I'm so sorry about that
+contraction, start|im in the kitchen|I'm in the kitchen
+contraction, start|ive been there before|I've been there before
+contraction, start|id love to come|I'd love to come
+contraction, start|ill call you later|I'll call you later
+contraction, start|dont worry about it|don't worry about it
+contraction, start|cant wait to see you|can't wait to see you
+contraction, start|thats great news|that's great news
+contraction, start|whats the plan for tonight|what's the plan for tonight
+contraction, start|its raining again|it's raining again
+contraction, start|lets go home|let's go home
+contraction, start|hes running late|he's running late
+contraction, start|theyre already here|they're already here
+contraction, start|youre the best|you're the best
+contraction, start|were leaving in ten minutes|we're leaving in ten minutes
+contraction, start|didnt you see my message|didn't you see my message
+contraction, start|isnt that nice|isn't that nice
+contraction, middle|yeah im coming|yeah I'm coming
+contraction, middle|i think im late|I think I'm late
+contraction, middle|sorry im busy right now|sorry I'm busy right now
+contraction, middle|ok im here|ok I'm here
+contraction, middle|because im hungry|because I'm hungry
+contraction, middle|you know im right|you know I'm right
+contraction, middle|she said shes coming too|she said she's coming too
+contraction, middle|i know youre tired|I know you're tired
+contraction, middle|i really dont know|I really don't know
+contraction, middle|we cant make it today|we can't make it today
+contraction, middle|he wont answer the phone|he won't answer the phone
+contraction, middle|i didnt see that|I didn't see that
+contraction, middle|i think thats fine|I think that's fine
+contraction, middle|i guess ill stay home|I guess I'll stay home
+contraction, middle|i think ive lost my keys|I think I've lost my keys
+contraction, middle|maybe theyre still asleep|maybe they're still asleep
+contraction, middle|so whats going on|so what's going on
+contraction, middle|if you want id be happy to help|if you want I'd be happy to help
+slip, start|sk what do you think|so what do you think
+slip, start|ut is cold outside|it is cold outside
+slip, start|teh food was amazing|the food was amazing
+slip, start|si are you coming|so are you coming
+slip, start|kn the way home|on the way home
+slip, start|qhat time is it|what time is it
+slip, start|hpw are you doing|how are you doing
+slip, start|abd then he left|and then he left
+slip, start|ig you want we can go|if you want we can go
+slip, start|ny phone is dead|my phone is dead
+slip, middle|i want ti go home|I want to go home
+slip, middle|most od the time|most of the time
+slip, middle|i think ut works now|I think it works now
+slip, middle|what fo you want|what do you want
+slip, middle|bread abd butter|bread and butter
+slip, middle|we went to teh beach|we went to the beach
+slip, middle|i was sk tired yesterday|I was so tired yesterday
+slip, middle|are yoi coming tonight|are you coming tonight
+slip, middle|this is ny favorite song|this is my favorite song
+slip, middle|he os not here|he is not here
+slip, middle|see you ar the station|see you at the station
+slip, middle|i have nit seen it|I have not seen it
+slip, middle|do you have tje tickets|do you have the tickets
+slip, middle|thanks fpr the help|thanks for the help
+slip, middle|call me whem you get there|call me when you get there
+slip, middle|i can so it tomorrow|I can do it tomorrow
+missing letter, start|nd then we went home|and then we went home
+missing letter, start|te weather is nice today|the weather is nice today
+missing letter, start|wht are you doing|what are you doing
+missing letter, start|ths is so good|this is so good
+missing letter, start|hw was your day|how was your day
+missing letter, start|yu are so funny|you are so funny
+missing letter, middle|me nd you|me and you
+missing letter, middle|i like te new one|I like the new one
+missing letter, middle|do yu want some|do you want some
+missing letter, middle|i love ths song|I love this song
+missing letter, middle|tell me wht happened|tell me what happened
+missing letter, middle|i will b there at six|I will be there at six
+missing letter, middle|come wth me|come with me
+missing letter, middle|we are jst talking|we are just talking
+short message|im fine|I'm fine
+short message|im good|I'm good
+short message|im here|I'm here
+short message|im back|I'm back
+short message|sk cute|so cute
+short message|sk good|so good
+short message|me tpo|me too
+short message|dont know|don't know
+short message|cant today|can't today
+short message|thats fine|that's fine
+short message|youre welcome|you're welcome
+short message|on ny way|on my way
+short message|nd you|and you
+short message|wht now|what now
+short message|its ok|it's ok
+opener|ohh nd that|ohh and that
+opener|yeahh im coming|yeahh I'm coming
+opener|okk im ready|okk I'm ready
+opener|ohhh thats sad|ohhh that's sad
+opener|heyy whats up|heyy what's up
+opener|hmm im not sure|hmm I'm not sure
+opener|haha im dying|haha I'm dying
+opener|lol im so stupid|lol I'm so stupid
+opener|ohh sk what now|ohh so what now
+opener|yess lets go|yess let's go
+opener|aww youre so sweet|aww you're so sweet
+opener|hii how are yoi|hii how are you
+opener|sooo tired nd hungry|sooo tired and hungry
+opener|nooo dont do it|nooo don't do it
+switch|das ist gut. im tired|das ist gut. I'm tired
+switch|bis morgen. sorry im late|bis morgen. sorry I'm late
+switch|ich komme gleich. where are yoi|ich komme gleich. where are you
+switch|alles klar. thats fine|alles klar. that's fine
+clean|yeah ok|yeah ok
+clean|so good to see you|so good to see you
+clean|we were at home all day|we were at home all day
+clean|the dog lost its ball|the dog lost its ball
+clean|she was ill last week|she was ill last week
+clean|he lets me drive|he lets me drive
+clean|can you send me your id|can you send me your id
+clean|ok cool see you then|ok cool see you then
+clean|what a nice day|what a nice day
+clean|do we need more milk|do we need more milk
+clean|my cv is on the usb stick|my cv is on the usb stick
+clean|the tv is on|the tv is on
+clean|btw idk if he knows|btw idk if he knows
+clean|must be nice|must be nice
+clean|will do thanks|will do thanks
+clean|am i late|am I late
+clean|also bring a hat|also bring a hat
+clean|we nearly had to die laughing|we nearly had to die laughing
+clean|meet mo and al at the pub|meet mo and al at the pub
+clean|my pc has a new gpu|my pc has a new gpu

@@ -3,12 +3,14 @@ package dev.steady.keys.core;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /** The spellings of one language, how common each one is, and the model that predicts them. */
 final class Language {
     // The model's vocabulary is ordered by frequency, then has a tail of rare names and noise.
     private static final int TRUSTED=17000;
-    private static final int KNOWN=1, PLAUSIBLE=2, NAME=4, UPPER=8, TWIN=16, FORMAL=32;
+    private static final int KNOWN=1, PLAUSIBLE=2, NAME=4, UPPER=8, TWIN=16, FORMAL=32, BARE=64;
+    private static final Pattern CONTRACTION=Pattern.compile("\\w+n't|i'm|\\w+'(ve|re|ll|d)|(he|she|it|that|what|there|here|who|where|how|let)'s");
     // Stands for any dictionary word that the model has no output for.
     static final float RARE=-16;
     private static final int BLOOM_HASHES=6, FILTER=750_000;
@@ -40,6 +42,8 @@ final class Language {
     boolean upper(int entry) { return (flags[entry]&UPPER)!=0; }
     /** Lowercase and capitalized forms of one word are neighbors, lowercase first. */
     boolean twin(int entry) { return (flags[entry]&TWIN)!=0; }
+    /** An English contraction without its apostrophe that is no other word. */
+    boolean bare(int entry) { return (flags[entry]&BARE)!=0; }
     boolean formal(int entry) { return (flags[entry]&FORMAL)!=0; }
     /** Log odds that a word with both forms is the capitalized one. */
     float lean(int entry) { return lean[entry]; }
@@ -104,8 +108,10 @@ final class Language {
         for (int id=0;id<vocabulary.length;id++) if (spelled(vocabulary[id]))
             l.search.add(vocabulary[id],l.add(vocabulary[id],id,Math.max(-15,usual[id]),id<TRUSTED ? KNOWN|PLAUSIBLE : 0));
         int modeled=l.size;
+        Set<String> words=new HashSet<>();
         try (BufferedReader in=reader(dictionary)) {
             for (String word;(word=in.readLine())!=null;) {
+                words.add(word);
                 int at=l.find(word);
                 if (at<0) l.search.add(word,l.add(word,-1,RARE,KNOWN|PLAUSIBLE));
                 else l.flags[at]|=KNOWN|PLAUSIBLE;
@@ -116,6 +122,16 @@ final class Language {
             if (mark<0) continue;
             String stem=l.text[i].substring(0,mark);
             if ((mark>1 || stem.equals("i") || stem.equals("a")) && l.find(stem)>=0) l.flags[i]|=PLAUSIBLE;
+        }
+        // People type "im" and "dont" so often that the model has them as words. No dictionary does.
+        for (int i=0;i<modeled;i++) {
+            if (!CONTRACTION.matcher(l.text[i]).matches()) continue;
+            l.flags[i]|=KNOWN|PLAUSIBLE; // The stem of "didn't" is no word.
+            int at=l.find(l.text[i].replace("'",""));
+            if (at>=0 && !words.contains(l.text[at])) {
+                l.flags[at]&=~(KNOWN|PLAUSIBLE);
+                l.flags[at]|=BARE;
+            }
         }
         l.finish();
         return l;

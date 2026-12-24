@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 . ./tools/env.sh
 out=build/core-tests
 mkdir -p "$out"
-javac --release 17 -encoding UTF-8 -d "$out" app/src/main/java/dev/steady/keys/core/*.java tests/dev/steady/keys/core/*.java
+javac --release 17 -encoding UTF-8 -d "$out" app/src/main/java/dev/steady/keys/core/*.java tests/dev/steady/keys/core/*.java tools/CompareTaps.java
 java -cp "$out" dev.steady.keys.core.DecoderTest "$@"
 java -cp "$out" dev.steady.keys.core.BoardTest
 java -cp "$out" dev.steady.keys.core.CrossingTest

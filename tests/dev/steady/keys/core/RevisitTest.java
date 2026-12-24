@@ -82,7 +82,7 @@ public final class RevisitTest {
             check(d.rankTaps(sample,"").correction(3)==null,"leave literal "+sample);
         check("the".equals(d.rankTaps("teh","").correction(1)), "careful transposition");
         check(d.rankTaps("hapoy","").correction(1)==null && "happy".equals(d.rankTaps("hapoy","").correction(2)), "balanced");
-        check(d.rankTaps("tge","").correction(2)==null && "the".equals(d.rankTaps("tge","").correction(3)), "bold");
+        check(d.rankTaps("tge","").correction(1)==null && "the".equals(d.rankTaps("tge","").correction(2)), "clear short slip");
         for (String[] sample:new String[][]{
                 {"novodybknows","","nobody knows"},
                 {"aboutbthebnew","they're enthusiastic ","about the new"},

@@ -17,6 +17,12 @@ final class Languages {
     // One word can be borrowed or misread, so it never settles the question alone.
     private static final float EVIDENCE=2.5f, UNSEEN=-14, SHARED=-9.5f;
     private static final float ACTIVE=.12f;
+    // From this share on the language counts as settled. Someone who then switches for a single word borrows
+    // a name or a noun, not an everyday word like "im", so being common there no longer helps a word.
+    private static final float SETTLED=.8f, BORROWED=-9;
+    // Said the same way in both languages, whatever the word lists make of them.
+    private static final Set<String> NEUTRAL=Set.of("ok","okay","haha","hahaha","hahahaha","hehe","lol","lmao","omg","wtf","btw","hm","hmm","mhm","ah","aha",
+            "oh","uh","uhm","ugh","aw","wow","hey","hi","yo","ha","sorry","cool","super","ups","oops","yay");
     // A noun without its capital is much more likely to be one that still needs it.
     static final float MISSING_CAPITAL=3;
     private static final Set<String> BEFORE_NOUN=Set.of("ein","eine","einen","einem","einer","eines","kein","keine","keinen",
@@ -40,6 +46,7 @@ final class Languages {
     private Language personal=Language.personal(List.of());
     private String context;
     private String previous="";
+    private boolean opening; // Of a sentence after the first.
     private float scale;
 
     Languages(InputStream weights,InputStream dictionary) throws IOException {
@@ -99,10 +106,11 @@ final class Languages {
         }
         float share=.5f;
         for (int i=words.size()-1;i>=0;i--) {
-            String raw=words.get(i), word=raw.toLowerCase(Locale.ROOT).replace('’','\'');
+            String raw=words.get(i), word=Spelling.relaxed(raw.toLowerCase(Locale.ROOT).replace('’','\''));
             float de=evidence(german,word), en=evidence(english,word), gain=de-en;
             if (de==UNSEEN && en==UNSEEN)
                 gain=word.chars().anyMatch(c->"äöüß".indexOf(c)>=0) || german.obscure(raw) || german.obscure(word) ? EVIDENCE : 0;
+            if (NEUTRAL.contains(word)) gain=0;
             // "will", "war" and "so" are everyday words in both, whichever has them more often.
             float most=Math.min(de,en)>SHARED ? EVIDENCE/3 : EVIDENCE;
             float odds=(float)Math.exp(Math.max(-most,Math.min(most,gain)));
@@ -113,6 +121,21 @@ final class Languages {
         return share;
     }
 
+    private static String relaxed(String text) {
+        boolean run=false;
+        for (int i=1;i<text.length() && !run;i++) run=text.charAt(i)==text.charAt(i-1);
+        if (!run) return text;
+        StringBuilder result=new StringBuilder();
+        for (int i=0,from;i<text.length();) {
+            for (from=i;i<text.length() && Character.isLetter(text.charAt(i));) i++;
+            if (i>from) {
+                String word=text.substring(from,i), lower=word.toLowerCase(Locale.ROOT), usual=Spelling.relaxed(lower);
+                result.append(usual.equals(lower) ? word : usual);
+            } else result.append(text.charAt(i++));
+        }
+        return result.toString();
+    }
+
     void at(String before) {
         if (before.equals(context)) return;
         context=before;
@@ -120,13 +143,22 @@ final class Languages {
         int end=before.length();
         while (end>0 && Character.isSpaceChar(before.charAt(end-1))) end--;
         previous=before.substring(start(before,end),end).toLowerCase(Locale.ROOT);
+        opening=end>0 && ".!?\n".indexOf(before.charAt(end-1))>=0;
+        String usual=relaxed(before);
         for (Language l:modeled()) {
             float share=l==german ? de : 1-de;
             l.prior=(float)Math.log(share);
             l.active=share>=ACTIVE;
-            if (l.active) l.model.prepare(before);
+            if (l.active) l.model.prepare(usual);
         }
         scale=Float.NaN;
+    }
+
+    /** The language that the words before leave little doubt about, or null. The next sentence can be in the other one. */
+    Language settled() {
+        if (german==null) return english;
+        if (opening) return null;
+        return share(german)>=SETTLED ? german : share(english)>=SETTLED ? english : null;
     }
 
     /** Between 0 and 1 for the current context. */
@@ -178,11 +210,14 @@ final class Languages {
     float score(String word) {
         float result=Float.NEGATIVE_INFINITY;
         String key=word.toLowerCase(Locale.ROOT);
+        Language home=settled();
         for (Language l:all()) {
             int at=l.find(key);
             if (at<0) continue;
             int same=exact(l,word);
-            result=add(result,same>=0 ? score(l,same) : score(l,at)-MISSING_CAPITAL);
+            if (l.bare(at)) continue;
+            float p=same>=0 ? score(l,same) : score(l,at)-MISSING_CAPITAL;
+            result=add(result,l!=personal && l!=home && home!=null ? Math.min(p,l.prior+BORROWED) : p);
         }
         return result;
     }

@@ -1,0 +1,132 @@
+contraction, start|im hungry|I'm hungry
+contraction, start|im going to bed|I'm going to bed
+contraction, start|im just leaving work|I'm just leaving work
+contraction, start|im stuck in traffic|I'm stuck in traffic
+contraction, start|im really excited|I'm really excited
+contraction, start|im with my parents|I'm with my parents
+contraction, start|ive already eaten|I've already eaten
+contraction, start|id rather stay in|I'd rather stay in
+contraction, start|ill be there soon|I'll be there soon
+contraction, start|dont forget the milk|don't forget the milk
+contraction, start|cant hear you|can't hear you
+contraction, start|thats what he told me|that's what he told me
+contraction, start|whats wrong with him|what's wrong with him
+contraction, start|its my birthday tomorrow|it's my birthday tomorrow
+contraction, start|lets meet at noon|let's meet at noon
+contraction, start|shes my sister|she's my sister
+contraction, start|theyre not coming|they're not coming
+contraction, start|youre going to love this|you're going to love this
+contraction, start|were almost there|we're almost there
+contraction, start|wont be long|won't be long
+contraction, start|doesnt matter|doesn't matter
+contraction, middle|yes im sure|yes I'm sure
+contraction, middle|i know im early|I know I'm early
+contraction, middle|well im done with that|well I'm done with that
+contraction, middle|no im at the office|no I'm at the office
+contraction, middle|if im honest i hated it|if I'm honest I hated it
+contraction, middle|he thinks im crazy|he thinks I'm crazy
+contraction, middle|i heard hes moving away|I heard he's moving away
+contraction, middle|tell me when youre done|tell me when you're done
+contraction, middle|you dont have to|you don't have to
+contraction, middle|i just cant sleep|I just can't sleep
+contraction, middle|she wont believe it|she won't believe it
+contraction, middle|we didnt go in the end|we didn't go in the end
+contraction, middle|ok thats enough|ok that's enough
+contraction, middle|then ill take the bus|then I'll take the bus
+contraction, middle|sorry ive been busy|sorry I've been busy
+contraction, middle|i hope theyre ok|I hope they're ok
+contraction, middle|hey whats for dinner|hey what's for dinner
+contraction, middle|yes id like that|yes I'd like that
+slip, start|sk when are we leaving|so when are we leaving
+slip, start|ut was a long day|it was a long day
+slip, start|tje train is late|the train is late
+slip, start|wjat did he say|what did he say
+slip, start|ate you home yet|are you home yet
+slip, start|dp you like it|do you like it
+slip, start|og course you can|of course you can
+slip, start|bit i like it|but I like it
+slip, start|ny mom says hi|my mom says hi
+slip, start|cam you help me|can you help me
+slip, middle|i need ti talk to you|I need to talk to you
+slip, middle|a lot if people came|a lot of people came
+slip, middle|let me know id you need anything|let me know if you need anything
+slip, middle|when fo we start|when do we start
+slip, middle|you anf me|you and me
+slip, middle|i am om the train|I am on the train
+slip, middle|that is sk funny|that is so funny
+slip, middle|did yiu get my text|did you get my text
+slip, middle|i lost mu wallet|I lost my wallet
+slip, middle|this ia really good|this is really good
+slip, middle|we are st the airport|we are at the airport
+slip, middle|she is mot home|she is not home
+slip, middle|i saw thr movie|I saw the movie
+slip, middle|wait fot me|wait for me
+slip, middle|come ovet for dinner|come over for dinner
+slip, middle|please tell hin i said hi|please tell him I said hi
+missing letter, start|nd what about you|and what about you
+missing letter, start|th kids are asleep|the kids are asleep
+missing letter, start|wat did you buy|what did you buy
+missing letter, start|tis was a good idea|this was a good idea
+missing letter, start|wen are you back|when are you back
+missing letter, start|yo can take mine|you can take mine
+missing letter, middle|salt nd pepper|salt and pepper
+missing letter, middle|close te door please|close the door please
+missing letter, middle|can yu come over|can you come over
+missing letter, middle|is ths your bag|is this your bag
+missing letter, middle|guess wht i found|guess what I found
+missing letter, middle|dinner wil be ready soon|dinner will be ready soon
+missing letter, middle|i hav no idea|I have no idea
+missing letter, middle|not tht bad|not that bad
+short message|im ready|I'm ready
+short message|im coming|I'm coming
+short message|im bored|I'm bored
+short message|im outside|I'm outside
+short message|sk nice|so nice
+short message|sk true|so true
+short message|ne too|me too
+short message|dont care|don't care
+short message|cant wait|can't wait
+short message|thats crazy|that's crazy
+short message|youre right|you're right
+short message|all gopd|all good
+short message|nd then|and then
+short message|wht happened|what happened
+short message|its fine|it's fine
+opener|ohh nd another thing|ohh and another thing
+opener|yeahh im home|yeahh I'm home
+opener|okk ill do it|okk I'll do it
+opener|ohhh youre right|ohhh you're right
+opener|heyy im outside|heyy I'm outside
+opener|hmm thats weird|hmm that's weird
+opener|hahaha im crying|hahaha I'm crying
+opener|omg im so happy|omg I'm so happy
+opener|ahh sk nice|ahh so nice
+opener|yesss im in|yesss I'm in
+opener|ugh im so tired|ugh I'm so tired
+opener|hiii are yiu there|hiii are you there
+opener|damn tht was close|damn that was close
+opener|noo its too late|noo it's too late
+switch|wir sehen uns später. im so happy|wir sehen uns später. I'm so happy
+switch|danke dir. ok im leaving now|danke dir. ok I'm leaving now
+switch|ich weiß es nicht. what fo you think|ich weiß es nicht. what do you think
+switch|bin schon da. dont worry|bin schon da. don't worry
+clean|oh no|oh no
+clean|so what are we doing|so what are we doing
+clean|they were really nice|they were really nice
+clean|the cat ate its food|the cat ate its food
+clean|he is ill again|he is ill again
+clean|school lets out at three|school lets out at three
+clean|bring your id card|bring your id card
+clean|yep sounds good|yep sounds good
+clean|was it good|was it good
+clean|to be fair he tried|to be fair he tried
+clean|the wifi in the bnb is bad|the wifi in the bnb is bad
+clean|ask dr li about the mri|ask dr li about the mri
+clean|imo ur right tbh|imo ur right tbh
+clean|do not die on me|do not die on me
+clean|if it is on we go|if it is on we go
+clean|as in never again|as in never again
+clean|be right back|be right back
+clean|jo and bo are in la|jo and bo are in la
+clean|the bin is full|the bin is full
+clean|my dad has an old bmw|my dad has an old bmw

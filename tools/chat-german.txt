@@ -1,0 +1,41 @@
+im|ich bin im Büro|ich bin im Büro
+im|im Moment nicht|im Moment nicht
+im|im Prinzip ja|im Prinzip ja
+im|treffen wir uns im Park|treffen wir uns im Park
+im|im Sommer fahren wir weg|im Sommer fahren wir weg
+im|ja im Kino|ja im Kino
+im|ok im Café dann|ok im Café dann
+im|im Ernst jetzt|im Ernst jetzt
+im|bin gerade im Bus|bin gerade im Bus
+im|im Bett|im Bett
+collision|die war gut|die war gut
+collision|was hat er gesagt|was hat er gesagt
+collision|also gut|also gut
+collision|so ist es|so ist es
+collision|bin gleich da|bin gleich da
+collision|will ich auch|will ich auch
+collision|am Montag|am Montag
+collision|war das so|war das so
+collision|in der Stadt|in der Stadt
+collision|wer hat das gemacht|wer hat das gemacht
+slip|ixh komme gleich|ich komme gleich
+slip|du nd ich|du und ich
+slip|nd was machst du|und was machst du
+slip|wir ud die anderen|wir und die anderen
+slip|das its gut|das ist gut
+slip|ich hab keine zeut|ich hab keine Zeit
+slip|dad ist gut|das ist gut
+slip|bis dqnn|bis dann
+slip|ih komme später|ich komme später
+slip|das ist ser schön|das ist sehr schön
+slip|ohh nd dann|ohh und dann
+slip|jaa ih komme|jaa ich komme
+slip|kommst du auf die partx|kommst du auf die Party
+slip|wsa machst du|was machst du
+switch|see you later. ixh komme gleich|see you later. ich komme gleich
+switch|im on my way. du nd ich|I'm on my way. du und ich
+switch|thanks a lot. im Moment nicht|thanks a lot. im Moment nicht
+foreign|das war echt nice|das war echt nice
+foreign|der call ist um drei|der Call ist um drei
+foreign|ich finde das random|ich finde das random
+foreign|we went to the biergarten|we went to the Biergarten
