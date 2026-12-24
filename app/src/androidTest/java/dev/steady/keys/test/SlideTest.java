@@ -248,6 +248,11 @@ public final class SlideTest extends Instrumentation {
             press(1.3f); slide(1.3f,0); lift(0);
             tap(X,Y);
             expect("undo correction","Teh|");
+            set("They ");
+            tap(648,2228); tap(360,2228); tap(864,2434);
+            SystemClock.sleep(1000);
+            tap(770,2040);
+            expect("suggestion","They the|");
             // The slide can start while a swiped word is still being decoded.
             set("They ");
             touch(ACTION_DOWN,216,2228); touch(ACTION_MOVE,360,2228); touch(ACTION_MOVE,504,2228); touch(ACTION_UP,360,2228);

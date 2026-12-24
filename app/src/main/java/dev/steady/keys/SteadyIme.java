@@ -14,12 +14,13 @@ import static android.view.inputmethod.EditorInfo.*;
 
 public final class SteadyIme extends InputMethodService {
     private Typing typing;
+    private FrameLayout frame;
 
     @Override public View onCreateInputView() {
         if (typing != null) typing.close();
         typing = new Typing(this, this::getCurrentInputConnection,
                 () -> getSystemService(InputMethodManager.class).showInputMethodPicker(), false);
-        FrameLayout frame = new FrameLayout(this);
+        frame = new FrameLayout(this);
         int panel = getColor(R.color.panel);
         frame.setBackgroundColor(panel);
         frame.addView(typing.view, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
@@ -89,6 +90,17 @@ public final class SteadyIme extends InputMethodService {
                         variation == TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || variation == TYPE_TEXT_VARIATION_WEB_PASSWORD);
         typing.start(layout, restrict(info), action, caption, secure, info.initialSelStart, info.initialSelEnd,
                 (info.imeOptions & IME_FLAG_NO_PERSONALIZED_LEARNING) == 0);
+    }
+
+    // For its first frame the window can span the screen, with the keys at the top. Reporting
+    // all of that would squeeze the app to nothing, and its text field would lose the focus.
+    @Override public void onComputeInsets(Insets out) {
+        super.onComputeInsets(out);
+        if (frame == null || !isInputViewShown()) return;
+        int spare = getWindow().findViewById(android.R.id.content).getHeight() - frame.getHeight();
+        if (spare <= 0) return;
+        out.contentTopInsets += spare;
+        out.visibleTopInsets += spare;
     }
 
     @Override public boolean onEvaluateFullscreenMode() { return false; }
