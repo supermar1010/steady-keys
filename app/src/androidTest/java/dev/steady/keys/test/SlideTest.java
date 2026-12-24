@@ -15,7 +15,7 @@ import static android.view.accessibility.AccessibilityNodeInfo.*;
 
 /** Backspace slides from the selected system keyboard into EditorActivity, on the 1440 x 3120 emulator. */
 public final class SlideTest extends Instrumentation {
-    private static final int X=1330, Y=2640, STEP=70, FIELD=238; // 20 dp per word, 68 dp per field.
+    private static final int X=1330, Y=2640, FIRST=119, STEP=98, FIELD=238; // 34 dp, then 28 dp per word. 68 dp per field.
     private static final String TEXT="Hello schöne Grüße, don’t 🐈 stop\nnow please";
     private long down;
     private int checks;
@@ -48,7 +48,7 @@ public final class SlideTest extends Instrumentation {
 
     private void tap(float x, float y) { touch(ACTION_DOWN,x,y); touch(ACTION_UP,x,y); }
 
-    private static float at(float words) { return X-words*STEP; }
+    private static float at(float words) { return X-Math.min(words,1)*FIRST-Math.max(0,words-1)*STEP; }
 
     /** Glide through every intermediate position, like a finger. */
     private void slide(float from, float to) {
@@ -173,7 +173,7 @@ public final class SlideTest extends Instrumentation {
             if (held.endsWith("ten") || !held.endsWith(" ")) throw new AssertionError("plain hold "+held);
 
             set("go 🐈");
-            touch(ACTION_DOWN,X,Y); touch(ACTION_MOVE,X-60,Y+20); touch(ACTION_UP,X-50,Y+20);
+            touch(ACTION_DOWN,X,Y); touch(ACTION_MOVE,X-105,Y+20); touch(ACTION_UP,X-95,Y+20);
             expect("jittery tap","go |");
 
             set(TEXT);
@@ -236,9 +236,9 @@ public final class SlideTest extends Instrumentation {
             StringBuilder words=new StringBuilder("Start");
             for (int i=0;i<20;i++) words.append(" ausgezeichnet");
             set(words.toString());
-            press(15.3f);
-            lift(15.3f);
-            expect("long slide",words.substring(0,words.length()-15*14+1)+"|");
+            press(12.3f);
+            lift(12.3f);
+            expect("long slide",words.substring(0,words.length()-12*14+1)+"|");
 
             // Undoing a correction still works after a slide that deleted nothing.
             set("");

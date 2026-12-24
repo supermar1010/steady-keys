@@ -10,12 +10,12 @@ public final class DeleteSlideTest {
             DeleteDrag drag = new DeleteDrag(density);
             float x = 380*density;
             drag.start(x);
-            check(drag.move(x+30*density)==0 && drag.move(x-19*density)==0, "tap jitter");
-            check(drag.move(x-20.1f*density)==1 && drag.move(x-61*density)==3, "one word per step");
-            check(drag.move(x-54*density)==3 && drag.move(x-52*density)==2, "hysteresis");
-            check(drag.move(x-59*density)==2 && drag.move(x-61*density)==3, "no early return");
-            check(drag.move(x-14*density)==1 && drag.move(x-12*density)==0, "back to start");
-            check(drag.move(x+90*density)==0 && drag.move(x-341*density)==17, "fast sweep");
+            check(drag.move(x+30*density)==0 && drag.move(x-33.9f*density)==0, "tap jitter");
+            check(drag.move(x-34.1f*density)==1 && drag.move(x-61*density)==1 && drag.move(x-91*density)==3, "one word per step");
+            check(drag.move(x-81*density)==3 && drag.move(x-79*density)==2, "hysteresis");
+            check(drag.move(x-89*density)==2 && drag.move(x-91*density)==3, "no early return");
+            check(drag.move(x-25*density)==1 && drag.move(x-23*density)==0, "back to start");
+            check(drag.move(x+90*density)==0 && drag.move(x-345*density)==12, "fast sweep");
             drag.start(x);
             check(drag.move(x)==0, "reset");
         }

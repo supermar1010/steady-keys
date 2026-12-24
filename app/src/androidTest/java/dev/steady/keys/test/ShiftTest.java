@@ -18,6 +18,13 @@ public final class ShiftTest extends Instrumentation {
     @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
 
     private void touch(int action, float... points) {
+        long now = SystemClock.uptimeMillis();
+        if (action==ACTION_DOWN) down = now;
+        touchAt(now,action,points);
+        SystemClock.sleep(22);
+    }
+
+    private void touchAt(long now, int action, float... points) {
         int count = points.length/2;
         PointerProperties[] fingers = new PointerProperties[count];
         PointerCoords[] coords = new PointerCoords[count];
@@ -32,14 +39,19 @@ public final class ShiftTest extends Instrumentation {
             coords[i].pressure = 1;
             coords[i].size = .1f;
         }
-        long now = SystemClock.uptimeMillis();
-        if (action==ACTION_DOWN) down = now;
         MotionEvent e = MotionEvent.obtain(down,now,action,count,fingers,coords,0,0,1,1,
                 0,0,InputDevice.SOURCE_TOUCHSCREEN,0);
         try {
             if (!getUiAutomation().injectInputEvent(e,true)) throw new AssertionError("touch rejected");
         } finally { e.recycle(); }
-        SystemClock.sleep(22);
+    }
+
+    /** Straight from one point to another. The timestamps are exact however slow the emulator is. */
+    private void stroke(int still, int travel, boolean lift, float x, float y, float toX, float toY) {
+        down = SystemClock.uptimeMillis()-still-travel;
+        touchAt(down,ACTION_DOWN,x,y);
+        for (int i=1; i<=8; i++) touchAt(down+still+travel*i/8,ACTION_MOVE,x+(toX-x)*i/8,y+(toY-y)*i/8);
+        if (lift) { touchAt(down+still+travel,ACTION_UP,toX,toY); SystemClock.sleep(22); }
     }
 
     private void tap(int x, int y) {
@@ -263,6 +275,37 @@ public final class ShiftTest extends Instrumentation {
             tap(780,2840);
             expect(" i"); // moving before the letter cancels the pending change
             clear();
+            // Taps that slip onto the next key stay taps, and the word still corrects.
+            tap(648,2228); stroke(40,40,true,360,2228,490,2228); stroke(0,60,true,864,2434,990,2434);
+            expect("Teh");
+            tap(780,2840);
+            expect("The ");
+            tap(1330,2640);
+            expect("Teh");
+            stroke(40,40,true,864,2434,990,2434);
+            expect("Tehh");
+            tap(1330,2640);
+            expect("Teh");
+            clear();
+            // The next finger lands while the first one slips.
+            stroke(0,120,false,216,2228,345,2228);
+            touch(ACTION_POINTER_DOWN | (1<<ACTION_POINTER_INDEX_SHIFT),345,2228,360,2228);
+            touch(ACTION_POINTER_UP | (1<<ACTION_POINTER_INDEX_SHIFT),345,2228,360,2228);
+            touch(ACTION_UP,345,2228);
+            expect("We");
+            clear();
+            // A slip after a suggestion still starts the next word.
+            type("teh"); SystemClock.sleep(700); tap(770,2040);
+            stroke(40,40,true,432,2434,560,2434);
+            expect("the d");
+            clear();
+            // Short swipes between neighbors.
+            stroke(0,160,true,360,2228,504,2228);
+            expect("Er");
+            clear();
+            stroke(0,160,true,360,2228,288,2434);
+            expect("Es");
+            clear();
             touch(ACTION_DOWN,216,2228);
             touch(ACTION_MOVE,360,2228);
             touch(ACTION_MOVE,504,2228);
@@ -290,7 +333,7 @@ public final class ShiftTest extends Instrumentation {
             if (deleted < 23 || deleted > 33 || !remaining.endsWith("go "))
                 throw new AssertionError("Unexpected repeat after 3 seconds: " + remaining);
             expect(remaining); // no momentum after release
-            result.putString("test", "PASS Shift, caps, pronoun I, punctuation, overlapping taps, swipe and "
+            result.putString("test", "PASS Shift, caps, pronoun I, punctuation, overlapping and slipping taps, swipes and "
                     + deleted + " words deleted in 3 seconds");
 
         } catch (Throwable failure) {

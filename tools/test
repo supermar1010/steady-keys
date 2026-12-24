@@ -11,6 +11,7 @@ java -cp "$out" dev.steady.keys.core.CrossingTest
 java -cp "$out" dev.steady.keys.core.SwipeProfileTest
 java -cp "$out" dev.steady.keys.core.SkyRoutesTest
 java -cp "$out" dev.steady.keys.core.TimingTest
+java -cp "$out" dev.steady.keys.core.SwipeGateTest
 java -cp "$out" dev.steady.keys.core.EmojiCursorTest
 java -cp "$out" dev.steady.keys.core.RevisitTest
 java -cp "$out" dev.steady.keys.core.SwipeTrailTest
