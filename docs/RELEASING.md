@@ -26,3 +26,12 @@ The application ID, `dev.steady.keys`, is just as permanent once people have ins
 ## Moving a phone from a debug build
 
 Debug and release builds use the same application ID and different keys, so a release can’t replace a debug build. Uninstalling the debug build deletes its settings, **My words** and saved rounds. Take a snapshot with `./tools/rounds --usb` first. It only works with debug builds, so keep one on any phone used to collect typing data.
+
+## Fork builds
+
+The fork [supermar1010/steady-keys](https://github.com/supermar1010/steady-keys) builds with GitHub Actions ([build.yml](../.github/workflows/build.yml)). Every push to `main` or `fork`, and every manual run, tests, builds a release APK, signs it and publishes it as a prerelease named `build-<run number>` with a `.sha256` file. Open the release on the phone's browser to download the APK.
+
+- The application ID is `dev.steady.keys.fork` and the label is **Steady Keys Fork**, so it installs next to the upstream app. Source packages and the namespace stay `dev.steady.keys`. Tools in [tools](../tools) read `STEADY_APP_ID` (default `dev.steady.keys.fork`) to find the installed app.
+- `versionCode` is the workflow run number, passed as `-PbuildNumber=<n>`, so each build updates the last one in place. Without the property, local builds keep the `versionCode` in `app/build.gradle`. `versionName` gets the suffix `-fork.<n>`.
+- The workflow signs with the fork key, kept as the repository secrets `STEADY_KEYSTORE_B64` (base64 of the PKCS12 file, alias `steady-fork`) and `STEADY_KEYSTORE_PASSWORD`. Losing the key means everyone must uninstall before updating, so back up `~/.android/steady-keys-fork.jks` and its password. This key is separate from the upstream release key.
+- The workflow has no `pull_request` trigger, so secrets never reach code from other repositories.

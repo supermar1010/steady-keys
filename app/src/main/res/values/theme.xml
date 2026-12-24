@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Steady Keys</string>
+    <string name="app_name">Steady Keys Fork</string>
     <string name="sentence_caps">Capitalize sentences</string>
     <string name="search_emoji">Search emoji</string>
     <string name="action_detail">Action %1$d of %2$d    ·    %3$d ms</string>

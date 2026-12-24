@@ -1,0 +1,100 @@
+# Fork build: test, build a release APK, sign it with the fork key and publish it as a prerelease.
+# No pull_request trigger, so secrets are never exposed to code from other repositories.
+name: Build fork APK
+
+on:
+  push:
+    branches: [main, fork]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Core tests
+        run: ./tools/test
+
+      - name: Build release APK
+        run: ./gradlew --no-daemon :app:assembleRelease -PbuildNumber="$BUILD_NUMBER"
+
+      - name: Align and sign
+        env:
+          STEADY_KEYSTORE_B64: ${{ secrets.STEADY_KEYSTORE_B64 }}
+          STEADY_KEYSTORE_PASSWORD: ${{ secrets.STEADY_KEYSTORE_PASSWORD }}
+        run: |
+          set -eu
+          bin="$ANDROID_HOME/build-tools/35.0.0"
+          out=build/release
+          mkdir -p "$out"
+          keystore="$RUNNER_TEMP/fork.jks"
+          umask 077
+          printf '%s' "$STEADY_KEYSTORE_B64" | base64 --decode > "$keystore"
+          apk="$out/steady-keys-fork-$BUILD_NUMBER.apk"
+          "$bin/zipalign" -P 16 -f 4 app/build/outputs/apk/release/app-release-unsigned.apk "$out/aligned.apk"
+          "$bin/apksigner" sign --ks "$keystore" --ks-key-alias steady-fork \
+            --ks-pass env:STEADY_KEYSTORE_PASSWORD --out "$apk" "$out/aligned.apk"
+          rm -f "$out/aligned.apk" "$apk.idsig"
+          "$bin/apksigner" verify --verbose --print-certs "$apk"
+          (cd "$out" && sha256sum "steady-keys-fork-$BUILD_NUMBER.apk" | tee "steady-keys-fork-$BUILD_NUMBER.apk.sha256")
+
+      - name: Delete keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/fork.jks"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: steady-keys-fork-${{ github.run_number }}
+          path: |
+            build/release/steady-keys-fork-*.apk
+            build/release/steady-keys-fork-*.apk.sha256
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: steady-keys-fork-${{ github.run_number }}
+          path: dist
+
+      - name: Publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          set -eu
+          tag="build-$BUILD_NUMBER"
+          files="dist/steady-keys-fork-$BUILD_NUMBER.apk dist/steady-keys-fork-$BUILD_NUMBER.apk.sha256"
+          if gh release view "$tag" >/dev/null 2>&1; then
+              gh release upload "$tag" $files --clobber
+          else
+              gh release create "$tag" $files --prerelease --target "$COMMIT" \
+                  --title "Fork build $BUILD_NUMBER" \
+                  --notes "Unofficial fork build $BUILD_NUMBER of commit $COMMIT. Installs next to the upstream app. Check the .sha256 file against the APK."
+          fi

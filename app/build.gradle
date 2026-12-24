@@ -7,11 +7,16 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId 'dev.steady.keys'
+        // Fork: a distinct ID so it installs next to the upstream app. The namespace and source packages stay upstream.
+        applicationId 'dev.steady.keys.fork'
         minSdk 31
         targetSdk 35
         versionCode 23
         versionName "0.15.2"
+        // CI passes -PbuildNumber=<run number> so every build can update the previous one in place.
+        def buildNumber = project.findProperty('buildNumber')
+        if (buildNumber) versionCode buildNumber.toInteger()
+        versionNameSuffix buildNumber ? "-fork.${buildNumber}" : "-fork"
     }
 
     buildFeatures { buildConfig = true }

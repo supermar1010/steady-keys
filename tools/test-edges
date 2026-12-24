@@ -22,10 +22,10 @@ restore_mode() {
 trap restore_mode EXIT
 adb -e shell cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
 sleep 1
-adb -e shell am start -S -W -n dev.steady.keys/.PracticeActivity
+adb -e shell am start -S -W -n $STEADY_APP_ID/dev.steady.keys.PracticeActivity
 sleep 1
 check_foreground() {
-    adb -e shell dumpsys activity activities | grep -q 'ResumedActivity.*dev.steady.keys/.PracticeActivity'
+    adb -e shell dumpsys activity activities | grep -q "ResumedActivity.*$STEADY_APP_ID/.*PracticeActivity"
 }
 check_foreground
 for coords in "1432 2310 920 2310" "7 2310 398 2310"; do

@@ -90,7 +90,7 @@ public final class ShiftTest extends Instrumentation {
         boolean original = prefs.getBoolean("sentence_caps",true);
         try {
             prefs.edit().remove("sentence_caps").putInt("tap_correction",3).commit();
-            Activity activity = startActivitySync(new Intent().setClassName("dev.steady.keys", "dev.steady.keys.PracticeActivity")
+            Activity activity = startActivitySync(new Intent().setClassName(getTargetContext().getPackageName(), "dev.steady.keys.PracticeActivity")
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             SystemClock.sleep(800);
             tap(500,1130);

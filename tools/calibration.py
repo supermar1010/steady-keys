@@ -176,7 +176,7 @@ def main():
     parser.add_argument("--generic", action="store_true", help="Disable the personal swipe profile")
     args = parser.parse_args()
     if args.usb:
-        raw = subprocess.check_output(["adb", "-d", "exec-out", "run-as", "dev.steady.keys",
+        raw = subprocess.check_output(["adb", "-d", "exec-out", "run-as", os.environ.get("STEADY_APP_ID", "dev.steady.keys.fork"),
                                        "cat", "no_backup/crossing-v1.json"])
         if not raw.startswith(b"{"):
             sys.exit("No saved crossing found. Start the game and swipe at least one word.")

@@ -15,9 +15,9 @@ fi
 adb -e install -r app/build/outputs/apk/debug/app-debug.apk
 adb -e install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb -e shell settings put secure show_ime_with_hard_keyboard 1
-adb -e shell ime enable dev.steady.keys/.SteadyIme
-adb -e shell ime set dev.steady.keys/.SteadyIme
-adb -e shell am start -W -S -n dev.steady.keys.test/.EditorActivity
+adb -e shell ime enable $STEADY_APP_ID/dev.steady.keys.SteadyIme
+adb -e shell ime set $STEADY_APP_ID/dev.steady.keys.SteadyIme
+adb -e shell am start -W -S -n $STEADY_APP_ID.test/dev.steady.keys.test.EditorActivity
 sleep 1
 tap() { adb -e shell input tap "$1" "$2"; }
 trace_were() {
@@ -89,7 +89,7 @@ trace_were
 check_text "w" 5
 # Revisit M-E-T after adding later words. Check the text before and after
 # explicitly choosing the new center candidate in the middle of a word.
-adb -e shell am start -W -S -n dev.steady.keys.test/.EditorActivity --ez edits true
+adb -e shell am start -W -S -n $STEADY_APP_ID.test/dev.steady.keys.test.EditorActivity --ez edits true
 sleep 1
 tap 400 260
 sleep .6
@@ -161,7 +161,7 @@ tap 432 2640
 tap 216 2228
 check_text "i.@?2" 5
 # Next word, chained acceptance, and word repeat without a trailing single delete.
-adb -e shell am start -W -S -n dev.steady.keys.test/.EditorActivity --ez edits true
+adb -e shell am start -W -S -n $STEADY_APP_ID.test/dev.steady.keys.test.EditorActivity --ez edits true
 sleep 1
 tap 400 260
 sleep 1
@@ -215,12 +215,12 @@ tap 1360 2040
 tap 700 2270
 tap 960 2840
 check_text ".com were.com" 1
-adb -e shell am start -W -S -n dev.steady.keys/.PracticeActivity
+adb -e shell am start -W -S -n $STEADY_APP_ID/dev.steady.keys.PracticeActivity
 sleep 1
 tap 710 890
 trace_were
 check_text "I think we're"
 # A real two-pointer chord through the practice view, plus the persistent caps setting.
-result=$(adb -e shell am instrument -w dev.steady.keys.test/.ShiftTest)
+result=$(adb -e shell am instrument -w $STEADY_APP_ID.test/dev.steady.keys.test.ShiftTest)
 echo "$result"
 echo "$result" | grep -q 'test=PASS'

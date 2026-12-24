@@ -29,7 +29,7 @@ def database_rows(path):
 def snapshot():
     directory = Path(".local/calibration")
     directory.mkdir(exist_ok=True, parents=True)
-    cmd = ["adb", "-d", "exec-out", "run-as", "dev.steady.keys"]
+    cmd = ["adb", "-d", "exec-out", "run-as", os.environ.get("STEADY_APP_ID", "dev.steady.keys.fork")]
     source = "no_backup/rounds.db"
     with tempfile.TemporaryDirectory(dir=directory) as work:
         tmp = Path(work) / "snapshot.db"
