@@ -13,6 +13,7 @@ import dev.steady.keys.core.EditorContext;
 import dev.steady.keys.core.EditorContext.Word;
 import dev.steady.keys.core.SwipeHistory;
 import dev.steady.keys.core.CursorDrag;
+import dev.steady.keys.core.DeleteRange;
 import dev.steady.keys.core.ShiftState;
 import dev.steady.keys.core.Decoder;
 import dev.steady.keys.core.SwipeProfile;
@@ -51,6 +52,7 @@ final class Typing implements KeysView.Listener {
     private boolean allowReplay;
     private Runnable submitSentence;
     private final EditorMotion motion = new EditorMotion();
+    private Erase erase;
     private Board automaticLayout;
     private String caption;
     private boolean restrictedDefault, secure;
@@ -182,6 +184,7 @@ final class Typing implements KeysView.Listener {
     }
 
     void finish() {
+        endDelete(false);
         submitSentence=null;
         generation++;
         busy = false;
@@ -246,6 +249,7 @@ final class Typing implements KeysView.Listener {
     void selectionChanged() {
         if (privateField || !active) return;
         main.removeCallbacks(inspect);
+        if (erase != null) return; // These updates come from the highlight.
         // Keep next-word predictions from flashing between repeated deletions.
         // The game owns a synchronous local editor. Start ranking on the next
         // loop turn instead of waiting for a host app to confirm selection.
@@ -533,6 +537,117 @@ final class Typing implements KeysView.Listener {
             }
             selectionChanged();
         });
+    }
+
+    /** One slide on backspace. The editor keeps its text until the finger lifts. */
+    private static final class Erase {
+        final ReplayLog.Action trace;
+        DeleteRange range; // Null until read, and again once the slide is over.
+        int wanted, shown;
+        Erase(ReplayLog.Action trace) { this.trace=trace; }
+    }
+
+    /** Text around the selection, however long, with a document offset or not at all. */
+    private EditorContext located(InputConnection ic) {
+        if (secure || ic == null) return null;
+        // A saved replay accepts deletions of up to 1024 units.
+        SurroundingText text = ic.getSurroundingText(1024, 0, 0);
+        if (text == null) return null;
+        int a = Math.min(text.getSelectionStart(), text.getSelectionEnd());
+        int b = Math.max(text.getSelectionStart(), text.getSelectionEnd());
+        String s = text.getText().toString();
+        if (a < 0 || b > s.length()) return null;
+        int offset = text.getOffset();
+        if (offset < 0) {
+            // Some editors only report positions with the extracted text.
+            ExtractedText all = ic.getExtractedText(new ExtractedTextRequest(), 0);
+            if (all == null || all.text == null || all.selectionStart < 0 || all.startOffset < 0) return null;
+            int from = Math.min(all.selectionStart, all.selectionEnd) - a;
+            if (from < 0 || Math.abs(all.selectionEnd-all.selectionStart) != b-a ||
+                    !all.text.toString().startsWith(s, from)) return null;
+            offset = all.startOffset + from;
+        }
+        return new EditorContext(s, offset, a, b);
+    }
+
+    @Override public boolean beginDelete() {
+        if (secure || view.currentQuery() != null) return false;
+        Erase e = new Erase(keys.log.current());
+        if (!busy) {
+            e.range = DeleteRange.of(located(connection.get()));
+            if (e.range == null) return false;
+        } else enqueue(() -> {
+            if (erase == e || e.wanted > 0) e.range = DeleteRange.of(located(connection.get()));
+        });
+        erase = e;
+        // The taps and swipes behind the caret stay valid until something is deleted.
+        enqueue(() -> {
+            if (erase != e) return;
+            keys.log.target(e.trace);
+            cancelSuggestions();
+            keys.show("Release to delete");
+        });
+        return true;
+    }
+
+    @Override public void selectWords(int count) {
+        Erase e = erase;
+        if (e == null || e.wanted == count) return;
+        e.wanted = count;
+        enqueue(() -> {
+            if (!highlight(e)) return;
+            keys.show(e.shown == 0 ? "Slide left to delete words" : "Release to delete");
+            keys.performHapticFeedback(HapticFeedbackConstants.TEXT_HANDLE_MOVE);
+        });
+    }
+
+    private boolean highlight(Erase e) {
+        if (e.range == null) return false;
+        int words = e.range.clamp(e.wanted);
+        if (words == e.shown) return false;
+        InputConnection ic = connection.get();
+        // Leave the editor alone if the text or caret changed under the finger.
+        if (!e.range.shown(located(ic), e.shown) || !ic.setSelection(e.range.from(words), e.range.to())) {
+            e.range = null;
+            clearStrip();
+            return false;
+        }
+        e.shown = words;
+        return true;
+    }
+
+    @Override public void endDelete(boolean lifted) {
+        Erase e = erase;
+        if (e == null) return;
+        if (!lifted) {
+            e.wanted = 0;
+            highlight(e);
+            over(e);
+            clearStrip();
+            selectionChanged();
+        } else enqueue(() -> {
+            DeleteRange range = e.range;
+            int words = e.shown;
+            InputConnection ic = connection.get();
+            if (range != null && words > 0 && range.shown(located(ic), words)) {
+                keys.log.target(e.trace);
+                pendingI = confirmed = null;
+                run.clear();
+                edits.clear();
+                // One edit, so the editor's own undo brings everything back at once.
+                if (ic.commitText("",1)) {
+                    keys.log.edit(range.before(words),0,"");
+                    history.edit(range.from(words),range.to(),0);
+                }
+            }
+            over(e);
+            edited();
+        });
+    }
+
+    private void over(Erase e) {
+        e.range = null;
+        if (erase == e) erase = null;
     }
 
     private void backspace(InputConnection ic, boolean byWord) {

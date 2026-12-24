@@ -14,6 +14,7 @@ import dev.steady.keys.core.Crossing.Sample;
 import dev.steady.keys.core.Crossing.Trace;
 import dev.steady.keys.core.Board.Key;
 import dev.steady.keys.core.CursorDrag;
+import dev.steady.keys.core.DeleteDrag;
 import dev.steady.keys.core.ShiftState;
 import dev.steady.keys.core.Swipe;
 import dev.steady.keys.core.SwipeTrail;
@@ -31,6 +32,10 @@ final class KeysView extends View {
         void beginCursor();
         void cursor(CursorDrag.Direction direction, int count);
         void endCursor();
+        /** False leaves backspace to its taps and repeats. */
+        boolean beginDelete();
+        void selectWords(int count);
+        void endDelete(boolean lifted);
     }
 
     private final int panel, ink, accent, secondary, divider, keyColor, functionColor, downColor,
@@ -43,7 +48,9 @@ final class KeysView extends View {
     private final String name;
     private final float density = getResources().getDisplayMetrics().density;
     private final CursorDrag drag = new CursorDrag(density);
+    private final DeleteDrag slide = new DeleteDrag(density);
     private boolean navigating, searching;
+    private boolean erasing, slideRefused;
     private float spaceX, spaceY, pressX, pressY;
     final AlternateStrip alternates;
     private boolean layoutButton;
@@ -437,10 +444,14 @@ final class KeysView extends View {
         removeCallbacks(showAlternates);
         if (alternates != null) alternates.close();
         if (navigating) listener.endCursor();
+        if (erasing) {
+            erasing = false;
+            listener.endDelete(false);
+        }
         removeCallbacks(startCursor);
         removeCallbacks(repeatDelete);
         pressed = null;
-        navigating = gliding = repeated = false;
+        navigating = gliding = repeated = slideRefused = false;
         pointer = slot = -1;
         touchedChoices = null;
         stroke.clear();
@@ -473,6 +484,10 @@ final class KeysView extends View {
             if (navigating) drag.moveBy(x, y, time, listener::cursor);
             return;
         }
+        if (DELETE.equals(pressed.value())) {
+            slideDelete(x);
+            return;
+        }
         if (!allowSwipe || !pressed.letter()) return;
         if (!stroke.add(new Sample(x / col, (y - strip) / row, time - downTime))) return;
         trail.add(x, y, time);
@@ -482,8 +497,28 @@ final class KeysView extends View {
         }
     }
 
+    // Works from a fresh press and from a hold that already erased some words.
+    private void slideDelete(float x) {
+        if (slideRefused) return;
+        int words = slide.move(x);
+        if (!erasing) {
+            if (words == 0) return;
+            if (!listener.beginDelete()) { slideRefused = true; return; }
+            erasing = true;
+            removeCallbacks(repeatDelete);
+        }
+        listener.selectWords(words);
+    }
+
     private void release() {
         if (pressed == null) return;
+        if (erasing) {
+            actionRecord=log.finish("Delete words");
+            if (actionRecord!=null) actionRecord.key=DELETE_WORD;
+            erasing = false;
+            listener.endDelete(true);
+            return;
+        }
         if (navigating) { log.finish("Move cursor"); return; }
         String value = pressed.value();
         if (log.game && EMOJI.equals(value)) value="'";
@@ -594,6 +629,11 @@ final class KeysView extends View {
         int id = e.getPointerId(changed);
         boolean up = type == MotionEvent.ACTION_UP || type == MotionEvent.ACTION_POINTER_UP;
         if (type == MotionEvent.ACTION_DOWN || type == MotionEvent.ACTION_POINTER_DOWN) {
+            if (erasing) {
+                // A second finger calls the slide off.
+                clearStroke();
+                if (type == MotionEvent.ACTION_POINTER_DOWN) return true;
+            }
             float x = e.getX(changed), y = e.getY(changed);
             Key key = y < strip ? null : board.hit(x / col, (y - strip) / row);
             if (pointer != -1 && (key == null || !SHIFT.equals(key.value()))) {
@@ -621,6 +661,7 @@ final class KeysView extends View {
                 pressed = key;
                 pressX = x;
                 pressY = y;
+                slide.start(x);
                 if (pressed != null && pressed.value().length()==1 && !" ".equals(pressed.value()))
                     postDelayed(showAlternates, 370);
                 if (pressed != null && pressed.letter()) letterMode = shift.letterDown();

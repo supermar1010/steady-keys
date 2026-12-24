@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <instrumentation android:name="dev.steady.keys.test.ShiftTest"
         android:targetPackage="dev.steady.keys.fork" />
+    <instrumentation android:name="dev.steady.keys.test.SlideTest"
+        android:targetPackage="dev.steady.keys.fork" />
     <application android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name="dev.steady.keys.test.EditorActivity" android:exported="true"
             android:windowSoftInputMode="adjustResize|stateAlwaysVisible" />
