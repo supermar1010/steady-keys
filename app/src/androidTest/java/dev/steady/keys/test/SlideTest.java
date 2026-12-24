@@ -141,7 +141,7 @@ public final class SlideTest extends Instrumentation {
             getUiAutomation().setServiceInfo(service);
             getUiAutomation().performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
             SystemClock.sleep(1000);
-            getContext().startActivity(new Intent().setClassName("dev.steady.keys.test","dev.steady.keys.test.EditorActivity")
+            getContext().startActivity(new Intent().setClassName(getContext().getPackageName(),"dev.steady.keys.test.EditorActivity")
                     .putExtra("slide",true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
             SystemClock.sleep(2000);
             focus(0);
