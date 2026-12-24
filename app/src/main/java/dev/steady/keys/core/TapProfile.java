@@ -90,41 +90,23 @@ public final class TapProfile {
         return (float)Math.max(prior*.8,Math.min(prior*1.6,Math.sqrt(w*variance+(1-w)*prior*prior)));
     }
 
-    private double density(int i,Point p) {
-        float dx=(p.x()-x[i])/sx[i], dy=(p.y()-y[i])/sy[i];
-        double horizontal=Math.exp(-.5*dx*dx)/sx[i];
+    /**
+     * Log likelihood of a touch on its literal key over another key. Near zero at a shared edge and
+     * large deep inside the literal key. Wide tails keep any one touch from being decisive.
+     */
+    float ratio(char hit,char intended,Point p) {
+        return (float)(Math.log(tailed(KEYS.indexOf(hit),p))-Math.log(tailed(KEYS.indexOf(intended),p)));
+    }
+
+    private double tailed(int i,Point p) {
+        double dx=(p.x()-x[i])/sx[i], dy=(p.y()-y[i])/sy[i], r=dx*dx+dy*dy;
+        double near=(.9*Math.exp(-.5*r)+.1/4*Math.exp(-.125*r))/sx[i];
         if (KEYS.charAt(i)==' ') {
             // Either thumb may use any part of Space, even after calibration.
-            double edge=Math.max(0,Math.abs(p.x()-5.5)-2)/.3;
-            horizontal=.80*horizontal+.20*.62*Math.exp(-.5*edge*edge);
+            double edge=Math.max(0,Math.abs(p.x()-5.5)-1.8)/.35;
+            r=edge*edge+dy*dy;
+            near=.6*near+.4*(.9*Math.exp(-.5*r)+.1/4*Math.exp(-.125*r))/1.79;
         }
-        return horizontal*Math.exp(-.5*dy*dy)/sy[i]+.0001;
-    }
-
-    /** Positive near a plausible missed key, negative deep inside the literal key. */
-    public float support(char hit,char intended,Point p) {
-        int a=KEYS.indexOf(hit), b=KEYS.indexOf(intended);
-        if (p==null || a<0 || b<0 || a==b) return 0;
-        double logRatio=Math.log(density(b,p)/density(a,p));
-        return (float)Math.tanh((logRatio+2)/3);
-    }
-
-    // Only compare aligned substitutions. Insertions, transpositions and
-    // completions retain their language and spelling scores.
-    float bonus(String typed,String candidate,Point[] points) {
-        if (points==null || typed.length()!=points.length || candidate.length()!=typed.length()) return 0;
-        float result=0;
-        for (int i=0;i<points.length;i++) {
-            char a=typed.charAt(i), b=candidate.charAt(i);
-            if (a==b) continue;
-            if (i+1<typed.length() && typed.charAt(i+1)==b && candidate.charAt(i+1)==a) {
-                i++;
-                continue;
-            }
-            float support=support(a,b,points[i]);
-            float weight=a==' ' || b==' ' ? .42f : .29f;
-            result+=support>0 ? weight*support : .12f*support;
-        }
-        return Math.max(-.22f,Math.min(.62f,result));
+        return near/sy[i];
     }
 }

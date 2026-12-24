@@ -199,10 +199,14 @@ public final class Decoder {
         return rankTaps(typed, left).choices();
     }
 
-    /** Level 4 means suggestion only, even at the highest slider position. */
-    public record TapResult(List<String> choices, int minimumLevel) {
+    /**
+     * Level 4 means suggestion only, even at the highest slider position. The replacement is what
+     * Space would apply. It can differ from the first choice, which may be a completion.
+     */
+    public record TapResult(List<String> choices, int minimumLevel, String replacement) {
+        TapResult(List<String> choices, int minimumLevel) { this(choices,minimumLevel,null); }
         public String correction(int level) {
-            return level > 0 && level <= 3 && level >= minimumLevel && !choices.isEmpty() ? choices.get(0) : null;
+            return level > 0 && level <= 3 && level >= minimumLevel ? replacement : null;
         }
     }
 
@@ -212,11 +216,15 @@ public final class Decoder {
         return rankTaps(typed,left,null);
     }
     public TapResult rankTaps(String typed, String left, Point[] points) {
+        return rankTaps(typed,left,points,false);
+    }
+    /** A trailing M can only stand for a period when a space follows it. */
+    public TapResult rankTaps(String typed, String left, Point[] points, boolean space) {
         if (points!=null && points.length!=typed.length()) points=null;
         // Skip a second context pass unless these taps can actually form a word.
         if (typed.indexOf(' ')>=0) return taps.joins(typed,left,model,personal,points);
         model.prepare(left);
-        return taps.suggest(typed, left, model, personal,points);
+        return taps.suggest(typed, left, model, personal, points, space);
     }
 
     /** Only explicit revisits may look ahead. Ordinary decoding and game scores stay causal. */

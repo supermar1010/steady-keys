@@ -8,21 +8,23 @@ def sequence(row):
     segments = row["segments"]
     if len(segments) != 1 or row["caret"] != len(row["typed"]):
         return None
-    segment = segments[0]
     keys = []
-    for a in segment["actions"]:
+    for a in segments[0]["actions"]:
         key = a["key"]
         if a["result"].startswith(("Hold", "Cancelled", "Move cursor")):
             return None
         if key in ("mode", "more", "enter"):
             continue
         if key == "delete":
-            keys.append("\b")
+            keys.append(("\b", a))
+        elif key == "delete_word":
+            # A long press can repeat before release.
+            keys.extend([("\x01", a)] * max(1, len(a["edits"])))
         elif len(key) == 1 and key in "abcdefghijklmnopqrstuvwxyz .,;:!?'":
-            keys.append(key.upper() if a["upper"] else key)
+            keys.append((key.upper() if a["upper"] else key, a))
         else:
             return None
-    return str(segment["strength"]) + "\t" + "".join(keys)
+    return keys
 
 
 def distance(target, output):
@@ -34,11 +36,15 @@ def distance(target, output):
     return cost[-1]
 
 
+def trainable(r):
+    # The phone also leaves out sentences with whole-word deletions.
+    keys = sequence(r)
+    return keys is not None and all(key != "\x01" for key, _ in keys)
+
+
 def record(r, fit):
-    level, keys = sequence(r).split("\t")
-    actions = [e for e in r["segments"][0]["actions"] if e["key"] not in ("mode", "more", "enter")]
     raw, points = [], []
-    for key, event in zip(keys, actions, strict=True):
+    for key, event in sequence(r):
         if fit and key == "\b":
             if raw:
                 raw.pop()
@@ -47,6 +53,7 @@ def record(r, fit):
         raw.append(key)
         x, y, _ = event["points"][0]
         points.append(f"{x},{y}" if event["layer"] == 0 else "-")
+    level = str(r["segments"][0]["strength"])
     return "\t".join(["fit" if fit else "test", r["target"] if fit else level, "".join(raw), " ".join(points)])
 
 
@@ -65,7 +72,7 @@ def compare_taps(rows, show_all, version, folds=False):
             continue
         history = [r for number, train in rounds.items() if totals[number] == 6 and
                    (number != n if folds else number < n) for r in train]
-        inputs.extend(record(r, True) for r in reversed(history[-96:]) if sequence(r) is not None)
+        inputs.extend(record(r, True) for r in reversed(history[-96:]) if trainable(r))
         inputs.append("freeze")
         for r in tests:
             if sequence(r) is None:

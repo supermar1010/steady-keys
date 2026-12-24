@@ -116,8 +116,24 @@ public final class RevisitTest {
             String[] terms=line.toLowerCase(Locale.ROOT).replaceAll("[.?]","").split(" ");
             for (int j=1;j<terms.length;j++) pairs.add(terms[j-1]+" "+terms[j]);
         }
-        for (String pair:pairs) check(d.rankTaps(pair,"").correction(3)==null,"false join: "+pair);
-        System.out.println("No automatic merges across "+pairs.size()+" distinct game word pairs");
+        // Without its real context "were waiting" does look like "we're waiting".
+        for (String pair:pairs) {
+            String result=d.rankTaps(pair,"").correction(3);
+            check(result==null || pair.equals(result.replace("'","")),"false join: "+pair+" "+result);
+        }
+        int inContext=0;
+        for (int i=1;i<=SkyRoutes.ROUNDS;i+=9) for (String line:SkyRoutes.lines(i)) {
+            String[] terms=line.toLowerCase(Locale.ROOT).replaceAll("[.?]","").split(" ");
+            String left="";
+            for (int j=1;j<terms.length;j++) {
+                String pair=terms[j-1]+" "+terms[j], result=d.rankTaps(pair,left).correction(3);
+                check(result==null,"changed "+left+"["+pair+"] to "+result);
+                check(d.rankTaps(terms[j-1],left).correction(3)==null,"changed "+left+"["+terms[j-1]+"]");
+                left+=terms[j-1]+" ";
+                inContext++;
+            }
+        }
+        System.out.println("No automatic changes across "+pairs.size()+" distinct game word pairs or "+inContext+" in context");
         d.setPersonalWords(Set.of("hellonthere"));
         check(d.rankTaps("hellonthere","").correction(3)==null,"personal word");
         TapRun taps=new TapRun();

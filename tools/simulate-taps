@@ -1,0 +1,9 @@
+#!/bin/sh
+# Replay synthetic typists. Options: --deck for game sentences, --all for each miss, then a strength from 1 to 3.
+set -eu
+cd "$(dirname "$0")/.."
+. ./tools/env.sh
+out=build/simulate-taps
+mkdir -p "$out"
+javac --release 17 -encoding UTF-8 -d "$out" app/src/main/java/dev/steady/keys/core/*.java tools/CompareTaps.java tools/SimulateTaps.java
+exec java -cp "$out" dev.steady.keys.core.SimulateTaps "$@"

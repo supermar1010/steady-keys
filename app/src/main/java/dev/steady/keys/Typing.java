@@ -298,8 +298,7 @@ final class Typing implements KeysView.Listener {
                 if (pair!=null) {
                     var join=decoder.rankTaps(pair.value(),at.text().substring(0,pair.from()),points.pair());
                     if (!join.choices().isEmpty()) {
-                        joinIndex=join.minimumLevel()<=3 && ordinary.minimumLevel()>join.minimumLevel()
-                                ? 0 : Math.min(2,slots.size());
+                        joinIndex=join.minimumLevel()<=3 ? 0 : Math.min(2,slots.size());
                         slots.add(joinIndex,pair.matchCase(join.choices().get(0)));
                     }
                 }
@@ -569,16 +568,24 @@ final class Typing implements KeysView.Listener {
             keys.log.target(trace);
             boolean deleted=Board.DELETE.equals(key);
             boolean separator=key.length()==1 && " .!?;:,".contains(key);
-            EditorContext at=separator || "'’".contains(key) || run.canUndo() ? cursor(ic) : null;
+            EditorContext at=separator || "'’".contains(key) || run.canUndo() || deleted && run.active() ? cursor(ic) : null;
             if (deleted) {
                 Word undo=run.undo(at);
                 if (undo!=null) {
                     replace(ic,at,undo.from(),undo.to(),undo.value(),null);
                     if (trace!=null) trace.label="Undo correction";
-                    run.clear();
+                    run.undone(cursor(ic));
                     edited();
                     return;
                 }
+            }
+            TapRun.Again again=separator && !privateField ? run.again(at,key) : null;
+            if (again!=null) {
+                replace(ic,at,again.word().from(),again.word().to(),again.result()+key,null);
+                run.corrected(cursor(ic),again.word().value(),again.result()+key,point);
+                if (trace!=null) trace.label=again.word().value()+" → "+again.result();
+                edited();
+                return;
             }
             if (pendingI!=null) {
                 if (Board.ENTER.equals(key) || EditorContext.endsPronoun(key.codePointAt(0)))
@@ -593,7 +600,9 @@ final class Typing implements KeysView.Listener {
                 return;
             }
             boolean part=key.equals(" ") || key.equals(".") || key.equals("'") || key.equals("’");
-            if (!part) run.clear();
+            // Edits to swipes and selections go through other paths and end the run.
+            if (deleted && at!=null && at.collapsed() && !edits.active()) run.deleted(at);
+            else if (!part) run.clear();
             switch (key) {
                 case Board.DELETE_WORD, Board.DELETE -> backspace(ic,Board.DELETE_WORD.equals(key));
                 case Board.ENTER -> {
@@ -630,7 +639,7 @@ final class Typing implements KeysView.Listener {
         busy=true;
         cancelSuggestions();
         worker.execute(() -> {
-            var decision=TapRun.decide(decoder,at,tail,pair,level,points);
+            var decision=TapRun.decide(decoder,at,tail,pair,level,points,separator.equals(" "));
             Word word=decision.word();
             String candidate=decision.candidate();
             main.post(() -> {

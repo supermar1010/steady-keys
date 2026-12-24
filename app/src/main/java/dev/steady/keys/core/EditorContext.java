@@ -31,6 +31,7 @@ public record EditorContext(String text, int offset, int start, int end) {
     public record Word(int from, int to, String value) {
         public String matchCase(String spelling) {
             if (spelling.startsWith("i ")) spelling = "I" + spelling.substring(1);
+            spelling = spelling.replace(" i ", " I ");
             if (spelling.endsWith(" i")) spelling = spelling.substring(0,spelling.length()-1) + "I";
             if (!Character.isUpperCase(value.charAt(0)))
                 return ShiftState.applyWord(spelling, ShiftState.Mode.AUTO, false);

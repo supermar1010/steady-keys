@@ -174,6 +174,27 @@ public final class ShiftTest extends Instrumentation {
             type("but whatwoukd ");
             expect("but what would ");
             clear();
+            // Backspace inside a word leaves the rest of the run eligible for correction.
+            type("the beautidk");
+            tap(1330,2640);
+            type("ul ");
+            expect("the beautiful ");
+            clear();
+            // Removing the space before a period keeps the correction. A second undo is final.
+            type("the kitchem ");
+            expect("the kitchen ");
+            tap(1330,2640);
+            expect("the kitchem");
+            type(".");
+            expect("the kitchen.");
+            tap(1330,2640);
+            expect("the kitchem");
+            type(".");
+            expect("the kitchem.");
+            clear();
+            type("they walke dthe dog ");
+            expect("they walked the dog ");
+            clear();
             type("i wonder what astra will do.next?");
             expect("I wonder what astra will do next?");
             clear();

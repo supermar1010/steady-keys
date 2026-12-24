@@ -14,3 +14,4 @@ java -cp "$out" dev.steady.keys.core.EmojiCursorTest
 java -cp "$out" dev.steady.keys.core.RevisitTest
 java -cp "$out" dev.steady.keys.core.SwipeTrailTest
 java -cp "$out" dev.steady.keys.core.TapProfileTest
+java -cp "$out" dev.steady.keys.core.TapInferenceTest

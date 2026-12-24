@@ -24,9 +24,9 @@ public final class TapProfileTest {
         Point low=new Point(6.83f,2.985f), center=new Point(7,2.5f);
         check(Board.LETTERS.hit(low.x(),low.y()).value().equals("n") &&
                 Board.LETTERS.hit(center.x(),center.y()).value().equals("n"),"literal hits");
-        check(profile.support('n',' ',low)>profile.support('n',' ',center),"space direction");
-        check(profile.support(' ','n',new Point(6.9f,3.01f))>profile.support(' ','n',new Point(6.9f,3.6f)),"inverse space");
-        check(profile.support('.',' ',new Point(7.53f,3.2f))>profile.support('.',' ',new Point(8.1f,3.32f)),"period");
+        check(profile.ratio('n',' ',low)<profile.ratio('n',' ',center),"space direction");
+        check(profile.ratio(' ','n',new Point(6.9f,3.01f))<profile.ratio(' ','n',new Point(6.9f,3.6f)),"inverse space");
+        check(profile.ratio('.',' ',new Point(7.53f,3.2f))<profile.ratio('.',' ',new Point(8.1f,3.32f)),"period");
         String dir="app/src/main/assets/";
         Decoder d=new Decoder(new FileInputStream(dir+"en_context.wmlm"),new FileInputStream(dir+"english.txt"));
         d.setTapProfile(profile);

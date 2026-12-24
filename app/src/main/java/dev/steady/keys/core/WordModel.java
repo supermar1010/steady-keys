@@ -22,11 +22,30 @@ final class WordModel {
     private final float[] positions, bias;
     private final Layer[] layers = new Layer[6];
     private final Norm output;
-    private int[] previous = {};
+    private int[] previous = {}, current = {}; // cached attention state, active output
     private final float[] hidden = new float[WIDTH], normalized = new float[WIDTH];
     private final float[] projected = new float[3 * WIDTH], attended = new float[WIDTH];
     private final float[] expanded = new float[FF], weights = new float[WINDOW];
-    private float background;
+    private float background, total = Float.NaN;
+    private static final int COMMON = 4000, STRIDE = 8, RECENT = 24;
+
+    // Comparing word boundaries alternates between a few contexts. Keep their outputs.
+    private record Key(int[] tokens) {
+        @Override public boolean equals(Object o) { return o instanceof Key k && Arrays.equals(tokens, k.tokens); }
+        @Override public int hashCode() { return Arrays.hashCode(tokens); }
+    }
+    private static final class Output {
+        final float[] normalized;
+        final float background;
+        float total = Float.NaN;
+        Output(float[] normalized, float background) {
+            this.normalized = normalized;
+            this.background = background;
+        }
+    }
+    private final Map<Key, Output> recent = new LinkedHashMap<>(32, .75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<Key, Output> eldest) { return size() > RECENT; }
+    };
 
     WordModel(InputStream stream) throws IOException {
         MessageDigest hash;
@@ -208,9 +227,17 @@ final class WordModel {
     }
 
     private void prepare(int[] next) {
+        if (Arrays.equals(current, next)) return;
+        Output saved = recent.get(new Key(next));
+        if (saved != null) {
+            System.arraycopy(saved.normalized, 0, normalized, 0, WIDTH);
+            background = saved.background;
+            total = saved.total;
+            current = next;
+            return;
+        }
         int common = 0;
         while (common < Math.min(previous.length, next.length) && previous[common] == next[common]) common++;
-        if (common == next.length && previous.length == next.length) return;
         // When deleting, recompute the final hidden state from cached keys and values.
         for (int t = Math.min(common, next.length - 1); t < next.length; t++) {
             int id = next[t];
@@ -228,6 +255,9 @@ final class WordModel {
             count++;
         }
         background = sum / count;
+        total = Float.NaN;
+        current = next;
+        recent.put(new Key(next), new Output(normalized.clone(), background));
     }
 
     float logit(int id) { return embedding.dot(id, normalized) + bias[id]; }
@@ -236,6 +266,27 @@ final class WordModel {
         Integer id = ids.get(word);
         // Extended dictionary words have no whole-word output row. Keep their path competitive.
         return id == null ? 0 : logit(id) - background;
+    }
+
+    // Alternatives with different numbers of words, or different left contexts, are
+    // only comparable after normalizing. The vocabulary is ordered by frequency, so
+    // sum the common words and sample the rest. The error is usually under 0.1.
+    private float total() {
+        if (Float.isNaN(total)) {
+            double sum = 0, rest = 0;
+            for (int id = 0; id < COMMON; id++) sum += Math.exp(logit(id));
+            for (int id = COMMON; id < WORDS; id += STRIDE) rest += Math.exp(logit(id));
+            total = (float)Math.log(sum + rest * STRIDE);
+            Output saved = recent.get(new Key(current));
+            if (saved != null) saved.total = total;
+        }
+        return total;
+    }
+
+    /** Natural log probability, or NaN for a spelling without a whole-word output. */
+    float logProbability(String word) {
+        Integer id = ids.get(word);
+        return id == null ? Float.NaN : logit(id) - total();
     }
 
     // The model is causal. Compare how well each proposed spelling predicts
@@ -273,6 +324,8 @@ final class WordModel {
 
     void reset() {
         previous = new int[0];
+        current = new int[0];
+        recent.clear();
         for (Layer layer : layers) {
             Arrays.fill(layer.keys, 0);
             Arrays.fill(layer.values, 0);
@@ -280,5 +333,6 @@ final class WordModel {
         for (float[] a : new float[][]{hidden, normalized, projected, attended, expanded, weights})
             Arrays.fill(a, 0);
         background = 0;
+        total = Float.NaN;
     }
 }

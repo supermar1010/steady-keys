@@ -4,338 +4,324 @@ import java.util.*;
 import dev.steady.keys.core.Board.Point;
 import static dev.steady.keys.core.Decoder.TapResult;
 
-/** Completions can be offered at any length. Only actual edits qualify for automatic replacement. */
+/**
+ * Explains taps as words. Every reading, including the literal one, gets a single score:
+ * how unlikely the taps are for that spelling plus how unlikely the words are in context.
+ * Lower is better. Spelling edits, missing spaces and stray spaces all compete on it.
+ * The margin over the literal reading and the kind of edit decide which strength may apply it.
+ */
 final class TapSuggestions {
     TapProfile profile=TapProfile.GENERIC;
-    private static final float ADJACENT=.68f, TWO_SLIPS=1.13f;
     private static final String ALPHABET = "abcdefghijklmnopqrstuvwxyz'";
     private static final Set<String> DOMAINS = Set.of("com","net","org","edu","gov","co","uk","me","io","ai",
             "app","dev","us","ca","de","fr","au","it","tv","in","info","xyz","tech","site","online");
-    private final NavigableSet<String> words = new TreeSet<>();
-    private final Map<Integer,List<String>> byLength=new HashMap<>();
+    // Dictionary words outside the model's vocabulary, and strings in neither.
+    private static final float RARE=16, UNKNOWN=17, UNKNOWN_LETTER=.5f, PERSONAL=6, STOP=2.5f;
+    // Everyday shorthand that neither word list has. It is only protected, never suggested.
+    private static final Set<String> CHAT=Set.of("lol","lmao","omg","idk","btw","tbh","imo","pls","plz","thx","brb",
+            "ngl","fyi","asap","wifi","rn","ur","tmrw","jk","nvm","ily","smh","irl","dm","fb","gif","app","apps","url","html",
+            "eta","diy","bbq","ikr","wtf","bff","faq","pdf","usb","gps","ok","ty","np","hr","pm","am","tv","vs","mr","mrs","dr","st");
+    // The model's vocabulary is ordered by frequency, then has a tail of rare names and noise.
+    private static final int TRUSTED=17000;
+    private static final int NEVER=4, BOLD=3, BALANCED=2, CAREFUL=1;
+    private final TapSearch words=new TapSearch();
     private final Set<String> modelOnly=new HashSet<>();
-    void modelWord(String word) {
-        modelOnly.add(word);
-        if (word.length()>=5 && word.indexOf('\'')<0)
-            byLength.computeIfAbsent(word.length(),n->new ArrayList<>()).add(word);
-    }
+    void modelWord(String word) { modelOnly.add(word); }
     void dictionaryWord(String word) { modelOnly.remove(word); }
     void add(String word) { words.add(word); }
     void remove(String word) { words.remove(word); }
 
-    private void offer(Map<String, Float> options, String word, float cost) {
-        if (words.contains(word)) options.merge(word, cost, Math::min);
-    }
+    /** {@code edits} counts spelling edits and wrong boundaries. {@code gap} means a boundary moved. */
+    private record Reading(String text,float score,float taps,int edits,boolean gap) {}
 
-    private static float substitution(char a, char b) {
-        if (a == '\'' || b == '\'') return 1.2f;
-        return Board.center(a).distance2(Board.center(b)) <= 2.3f ? ADJACENT : 1.23f;
-    }
+    private final class Session {
+        final WordModel model;
+        final Set<String> personal;
+        final String left;
+        final Map<String,Reading> readings=new HashMap<>();
+        float best=Float.POSITIVE_INFINITY; // Including the literal reading.
 
-    private Map<String,Float> candidates(String prefix, boolean completions) {
-        int n = prefix.length();
-        Map<String, Float> options = new HashMap<>();
-        if (completions) for (String word : words.tailSet(prefix)) {
-            if (!word.startsWith(prefix)) break;
-            if (word.length() > n) options.put(word, .16f + .105f * (word.length() - n));
+        Session(String left,WordModel model,Set<String> personal) {
+            this.left=left;
+            this.model=model;
+            this.personal=personal;
         }
-        if (n >= 2) {
-            for (int i = 0; i <= n; i++) {
-                String left = prefix.substring(0, i), right = prefix.substring(i);
-                if (i < n) {
-                    offer(options, left + right.substring(1), .87f);
-                    if (i + 1 < n) offer(options,
-                            left + right.charAt(1) + right.charAt(0) + right.substring(2), .34f);
-                }
-                for (int j = 0; j < ALPHABET.length(); j++) {
-                    char c = ALPHABET.charAt(j);
-                    offer(options, left + c + right, c == '\'' ? .18f : .79f);
-                    if (i < n && c != right.charAt(0))
-                        offer(options, left + c + right.substring(1), substitution(c, right.charAt(0)));
-                }
-            }
+
+        void at(String context) { model.prepare(context); }
+
+        float language(String word) {
+            float p=-model.logProbability(word);
+            // Few names or abbreviations run past eight letters. Two joined words often do.
+            if (Float.isNaN(p)) p=words.contains(word) ? RARE :
+                    UNKNOWN+UNKNOWN_LETTER*word.length()+Math.max(0,word.length()-8);
+            return personal.contains(word) ? Math.min(p,PERSONAL) : p;
         }
-        options.remove(prefix);
-        return options;
-    }
 
-    private boolean token(String s, WordModel model, Set<String> personal) {
-        return (s.length() >= 2 || s.equals("i") || s.equals("a")) &&
-                (model.ids.containsKey(s) || personal.contains(s));
-    }
+        void offer(String text,float language,float taps,int edits,boolean gap) {
+            if (text.indexOf(' ')<0 && text.indexOf('.')<0 && !plausible(text,model)) return;
+            best=Math.min(best,language+taps);
+            readings.merge(text,new Reading(text,language+taps,taps,edits,gap),
+                    (a,b)->a.score<=b.score ? a : b);
+        }
 
-    // Score both halves conditionally. Limit model work to splits with two whole-word tokens.
-    private void splits(String typed, String left, WordModel model, Set<String> personal,
-                        Map<String,Float> costs, Map<String,Integer> levels) {
-        if (typed.length() < 4 || personal.contains(typed)) return;
-        boolean known=words.contains(typed);
-        // "Goodnight" and "good night" can both be intentional. Offer strong
-        // splits for compounds but keep a recognized spelling intact.
-        if (known && (typed.length()<6 || model.evidence(typed)>2f)) return;
-        boolean dotted = typed.contains(".");
-        int remaining = 6;
-        for (int i=1; i<typed.length()-1 && remaining>0; i++) {
-            char middle = typed.charAt(i);
-            if (dotted && middle != '.') continue;
-            String first = typed.substring(0,i);
-            if (!token(first,model,personal)) continue;
-            for (int skip = dotted ? 1 : 0; skip <= 1; skip++) {
-                if (skip == 1 && (known || "bnm.".indexOf(middle) < 0)) continue;
-                String second = typed.substring(i+skip);
-                if (!token(second,model,personal) || dotted &&
-                        (DOMAINS.contains(second) || first.equals("www") || second.length()<3)) continue;
-                float a = model.evidence(first);
-                model.prepare(left + first + " ");
-                float b = model.evidence(second);
-                model.prepare(left);
-                remaining--;
-                boolean shortPart = first.length()<2 || second.length()<2;
-                float evidence = (a+b)*.5f;
-                if (known && (shortPart || evidence<2.5f)) continue;
-                float cost = (skip==1 ? .39f : .49f) + (shortPart ? .42f : 0) - .114f*evidence;
-                String phrase = first + " " + second;
-                costs.put(phrase,cost);
-                int level = evidence >= 4 && !shortPart ? 1 : evidence >= 1.6f ? 2 : 3;
-                if (Math.min(a,b)<-1 || shortPart || first.length()+second.length()<5) level = Math.max(level,3);
-                if (known || evidence < .2f || dotted && (first.length()<2 || b<0)) level=4;
-                if (dotted && first.length()==2 && evidence<3) level=4;
-                levels.put(phrase,level);
-            }
+        /** A partial score can only grow. Leave room for a rival to lower our confidence. */
+        boolean hopeless(float partial) { return partial>best+2; }
+
+        List<Reading> ranked() {
+            List<Reading> result=new ArrayList<>(readings.values());
+            result.sort(Comparator.comparingDouble(Reading::score).thenComparing(Reading::text));
+            return result;
         }
     }
 
-    // Look for two independent adjacent-key slips. A scan over one length bucket
-    // avoids constructing the quadratic set of two-edit strings on each tap.
-    private void nearby(String raw,Map<String,Float> found) {
-        if (raw.length()<5 || raw.indexOf('\'')>=0) return;
-        int space=raw.indexOf(' ');
-        next: for (String w:byLength.getOrDefault(raw.length(),List.of())) {
-            int errors=0;
-            for (int i=0;i<w.length();i++) {
-                char a=raw.charAt(i), b=w.charAt(i);
-                if (a==b) continue;
-                if (++errors>2) continue next;
-                if (a==' ' ? "vbnmc".indexOf(b)<0 : Board.center(a).distance2(Board.center(b))>1.3f)
-                    continue next;
-            }
-            if (errors==2) found.merge(w,space<0 ? TWO_SLIPS : .97f,Math::min);
-        }
+    private boolean part(String s) { return s.length()>=2 || s.equals("i") || s.equals("a"); }
+    private boolean known(String s, WordModel model) {
+        if (CHAT.contains(s)) return true;
+        if (!words.contains(s)) return false;
+        return modelOnly.contains(s) ? model.ids.getOrDefault(s,WordModel.WORDS)<TRUSTED : true;
+    }
+    private boolean plausible(String s, WordModel model) {
+        if (!modelOnly.contains(s) || model.ids.getOrDefault(s,WordModel.WORDS)<TRUSTED) return true;
+        int mark=s.indexOf('\'');
+        return mark>0 && part(s.substring(0,mark)) && words.contains(s.substring(0,mark));
     }
 
-    // A space can be an extra tap or stand in for one of its neighbors.
-    // Compare the merged spelling to the literal pair in its own context.
-    TapResult joins(String raw, String left, WordModel model, Set<String> personal,Point[] points) {
-        if (raw.length()>30 || !raw.matches("[A-Za-z][a-z]+ [a-z]+")) return new TapResult(List.of(),4);
-        String[] parts=raw.toLowerCase(Locale.ROOT).split(" ");
-        String a=parts[0], b=parts[1];
-        if (personal.contains(a) || personal.contains(b)) return new TapResult(List.of(),4);
-        Map<String,Float> found=new HashMap<>();
-        offer(found,a+b,.55f);
-        for (char c : "vbnmc".toCharArray())
-            offer(found,a+c+b,c=='c' || c=='v' ? .56f : .30f);
-        boolean fragment=b.length()==1;
-        if (fragment && (b.equals("a") || b.equals("i") || words.contains(a)))
-            return new TapResult(List.of(),4);
-        boolean compound=found.isEmpty() && (!words.contains(a) || !words.contains(b)) && raw.length()>=6;
-        if (compound) nearby(a+" "+b,found);
-        if (found.isEmpty()) return new TapResult(List.of(),4);
-        model.prepare(left);
-        float first=model.evidence(a);
-        found.replaceAll((w,c)->c-profile.bonus(a+" "+b,w,points)-.12f*model.evidence(w)-(personal.contains(w) ? .8f : 0));
-        String best=Collections.min(found.keySet(),Comparator.<String>comparingDouble(found::get).thenComparing(Comparator.naturalOrder()));
-        float merged=model.evidence(best);
-        model.prepare(left+a+" ");
-        float second=model.evidence(b);
-        model.prepare(left);
-        boolean neighbor=best.length()==raw.length();
-        boolean weakPart=!model.ids.containsKey(a) || !model.ids.containsKey(b) ||
-                Math.min(first,second)<1.0f;
-        int level=4;
-        if (personal.contains(best) || model.ids.containsKey(best) && merged>=.6f) {
-            if (weakPart && merged>=1.5f) level=2;
-            else if (neighbor && merged+2>=Math.min(first,second) && Math.max(first,second)<7) level=3;
-            if (neighbor && merged>Math.min(first,second)+1.2f && second<6) level=2;
-        }
-        if (!neighbor && !weakPart) level=4;
-        if (compound || fragment) level=merged>=2.5f && weakPart ? 3 : 4;
-        if (level==4 && (!weakPart && Math.min(first,second)>merged || merged<0))
-            return new TapResult(List.of(),4);
-        return new TapResult(List.of(best),level);
-    }
+    private static float limit(int letters) { return letters<=3 ? 8 : 11; }
 
-    private static boolean spaceKey(char key) { return "bnm".indexOf(key)>=0; }
+    private record Head(String word,int next,float taps,float score,int edits) {}
 
-    // Only combine edits with a mistyped space when both halves look like words.
-    // Keep either a literal model token or nearby dictionary alternatives.
-    private Map<String,Float> half(String input, WordModel model, Set<String> personal) {
-        if (token(input,model,personal)) return Map.of(input,0f);
-        if (input.length()>24) return Map.of();
-        Map<String,Float> options=candidates(input,false);
-        options.entrySet().removeIf(e->e.getValue()>1 || e.getKey().length()<3 ||
-                !token(e.getKey(),model,personal));
-        return options;
-    }
-
-    // A second missed space can leave three good tokens. Require intact words
-    // and score each in sequence. Don't search arbitrary multi-word rewrites.
-    private void triple(String typed,String left,WordModel model,Map<String,Float> costs,Map<String,Integer> levels) {
-        if (typed.length()<11) return;
-        for (int i=3;i<=typed.length()-8;i++) {
-            if (!spaceKey(typed.charAt(i))) continue;
-            String a=typed.substring(0,i);
-            if (!model.ids.containsKey(a) || model.evidence(a)<2) continue;
-            for (int j=i+4;j<=typed.length()-4;j++) {
-                if (!spaceKey(typed.charAt(j))) continue;
-                String b=typed.substring(i+1,j), c=typed.substring(j+1);
-                if (!model.ids.containsKey(b) || !model.ids.containsKey(c)) continue;
-                model.prepare(left+a+" ");
-                float second=model.evidence(b);
-                model.prepare(left+a+" "+b+" ");
-                float third=model.evidence(c);
-                model.prepare(left);
-                if (second<2 || third<2) continue;
-                String phrase=a+" "+b+" "+c;
-                costs.put(phrase,1.1f-.038f*(model.evidence(a)+second+third));
-                levels.put(phrase,3);
-            }
-        }
-    }
-
-    // Try one local spelling edit on either side of a missing boundary.
-    // Do the cheap dictionary search first. Reuse one model state for all
-    // second-word alternatives and cap the number of distinct first words.
-    private void splitEdits(String typed,String left,WordModel model,Set<String> personal,
-                            Map<String,Float> costs,Map<String,Integer> levels) {
-        if (typed.length()<7 || words.contains(typed) || typed.contains(".") || personal.contains(typed)) return;
-        triple(typed,left,model,costs,levels);
-        record Pair(String a,String b,float edit,boolean stray,boolean both) {}
-        List<Pair> pairs=new ArrayList<>();
-        for (int i=3;i<=typed.length()-3;i++) {
-            String a=typed.substring(0,i);
-            boolean first=token(a,model,personal);
+    // Look for word boundaries inside the taps. The cheapest first words get a
+    // model state each, which is then shared by every spelling of the second word.
+    // A long run can hide a second boundary.
+    private void splits(Session s,String keys,Point[] points,int from,String before,Head so) {
+        int n=keys.length();
+        boolean dotted=keys.indexOf('.')>=0;
+        List<Head> heads=new ArrayList<>();
+        s.at(s.left+before);
+        for (var m:words.heads(keys,points,from,profile,6.5f,h->part(h.word()) && h.end()+2<=n && h.edits()<=2)) {
+            // Short words need cleaner evidence.
+            if (m.word().length()==1 && m.edits()>0 || m.word().length()==2 && m.edits()>1) continue;
+            float language=s.language(m.word());
+            if (language>=RARE || !plausible(m.word(),s.model)) continue;
             for (int skip=0;skip<=1;skip++) {
-                if (skip==1 && (!spaceKey(typed.charAt(i)) || i+4>typed.length())) continue;
-                String b=typed.substring(i+skip);
-                boolean second=token(b,model,personal);
-                if (first && second || !first && !second && (skip==0 || typed.length()<10)) continue;
-                var heads=half(a,model,personal);
-                if (heads.isEmpty()) continue;
-                var tails=half(b,model,personal);
-                for (var h:heads.entrySet()) for (var t:tails.entrySet()) {
-                    if (!first && !second && (h.getValue()>.7f || t.getValue()>.7f ||
-                            model.evidence(h.getKey())<3)) continue;
-                    pairs.add(new Pair(h.getKey(),t.getKey(),h.getValue()+t.getValue(),skip==1,!first && !second));
-                }
+                int next=m.end()+skip;
+                char c=keys.charAt(m.end());
+                if (dotted && (skip==0 || c!='.') || skip==1 && c!='.' && !TapSearch.spaceKey(c)) continue;
+                if (n-next<2 && (skip==0 || "ai".indexOf(keys.charAt(next))<0)) continue;
+                float gap=skip==0 ? TapSearch.MISSED_SPACE :
+                        Math.max(.5f,TapSearch.slip(c,' ',points==null ? null : points[m.end()],profile));
+                float taps=so.taps+m.cost()+gap;
+                if (taps<=15) heads.add(new Head(m.word(),next,taps,so.score+m.cost()+gap+language,so.edits+m.edits()+1));
             }
         }
-        pairs.sort(Comparator.comparingDouble((Pair p)->p.edit-.09*model.evidence(p.a))
-                .thenComparing(Pair::a).thenComparing(Pair::b));
+        heads.sort(Comparator.comparingDouble(Head::score).thenComparing(Head::word).thenComparing(Head::next));
+        Map<Integer,List<TapSearch.Match>> tails=new HashMap<>();
         Set<String> tested=new HashSet<>();
-        for (Pair p:pairs) {
-            if (!tested.add(p.a)) continue;
-            if (tested.size()>4) break;
-            float a=model.evidence(p.a);
-            if (a<0) continue;
-            model.prepare(left+p.a+" ");
-            for (Pair candidate:pairs) if (candidate.a.equals(p.a)) {
-                float b=model.evidence(candidate.b);
-                if (b<0) continue;
-                String phrase=p.a+" "+candidate.b;
-                if (candidate.both && (b<1 || a+b<10)) continue;
-                float cost=(candidate.stray ? .74f : .84f)+candidate.edit-.057f*(a+b);
-                if (cost>=costs.getOrDefault(phrase,Float.POSITIVE_INFINITY)) continue;
-                costs.put(phrase,cost);
-                levels.put(phrase, !candidate.stray && Math.min(a,b)>=2 && a+b>=12 ? 2 : a+b>=6 ? 3 : 4);
+        for (Head h:heads) {
+            if (s.hopeless(h.score) || tested.size()==5) break;
+            if (!tested.add(h.word)) continue;
+            for (Head same:heads) if (same.word.equals(h.word))
+                for (var t:tails.computeIfAbsent(same.next,i->words.whole(keys,points,i,profile,6.5f))) {
+                    int letters=t.word().length();
+                    if (!part(t.word()) || letters==1 && (t.edits()>0 || same.taps>5) || letters==2 && t.edits()>1) continue;
+                    float taps=same.taps+t.cost();
+                    if (taps>15 || s.hopeless(same.score+t.cost())) continue;
+                    s.at(s.left+before+h.word+" ");
+                    float language=s.language(t.word());
+                    if (language<RARE && plausible(t.word(),s.model)) s.offer(before+h.word+" "+t.word(),same.score-same.taps+language,taps,same.edits+t.edits(),true);
+                }
+        }
+        if (before.isEmpty() && !dotted) for (Head h:heads.subList(0,Math.min(4,heads.size())))
+            if (n-h.next>=6 && h.edits<=2 && !s.hopeless(h.score)) splits(s,keys,points,h.next,h.word+" ",h);
+        s.at(s.left);
+    }
+
+    private static boolean address(String typed) {
+        int dot=typed.indexOf('.');
+        return typed.length()<4 || dot!=typed.lastIndexOf('.') || typed.startsWith("www.") || DOMAINS.contains(typed.substring(dot+1));
+    }
+
+    private static boolean literalDot(String typed) {
+        int dot=typed.indexOf('.');
+        String tail=typed.substring(dot+1);
+        return dot<2 || tail.length()<3 || address(typed);
+    }
+
+    private static int strength(float margin,float rival,Reading r,int letters) {
+        if (margin<1.5f) return NEVER;
+        if (r.edits>=2 || letters<=3 && r.taps>TapSearch.SWAPPED || margin<4 || rival<1) return BOLD;
+        return r.taps<=TapSearch.SWAPPED && margin>=6 && rival>=2 ? CAREFUL : BALANCED;
+    }
+
+    TapResult suggest(String typed, String left, WordModel model, Set<String> personal, Point[] points, boolean space) {
+        String keys = typed.toLowerCase(Locale.ROOT).replace('’', '\'');
+        int n = keys.length();
+        if (n == 0 || n > 30 || !keys.chars().allMatch(c -> ALPHABET.indexOf(c)>=0 || c=='.'))
+            return new TapResult(List.of(),NEVER);
+        boolean dotted=keys.indexOf('.')>=0;
+        Session s=new Session(left,model,personal);
+        s.at(left);
+        float literal;
+        if (dotted) {
+            int dot=keys.indexOf('.');
+            literal=s.language(keys.substring(0,dot))+STOP+TapSearch.MISSED_SPACE;
+            if (dot<n-1) {
+                s.at(left+keys.substring(0,dot+1)+" ");
+                literal+=s.language(keys.substring(dot+1));
+                s.at(left);
             }
-            model.prepare(left);
+        } else literal=s.language(keys);
+        s.best=literal;
+        // A dot inside a word can also be a low M.
+        if (n>=2 && (!dotted || !address(keys))) for (var m:words.whole(keys,points,0,profile,limit(n)))
+            if (m.edits()>0) s.offer(m.word(),s.language(m.word()),m.cost(),m.edits(),false);
+        boolean known=known(keys,model);
+        if (!personal.contains(keys) && (!dotted || !literalDot(keys)) && (!known || n>=6))
+            splits(s,keys,points,0,"",new Head("",0,0,0,0));
+        // M sits directly above the period.
+        if (space && !known && !dotted && n>=3 && keys.endsWith("m")) {
+            float stop=STOP+Math.max(.5f,TapSearch.slip('m','.',points==null ? null : points[n-1],profile));
+            for (var m:words.whole(keys.substring(0,n-1),points==null ? null : Arrays.copyOf(points,n-1),0,profile,5.5f))
+                if (m.edits()<=1) s.offer(m.word()+".",s.language(m.word()),m.cost()+stop,m.edits()+1,false);
         }
+        List<Reading> edits=s.ranked();
+        String correction=null;
+        int level=NEVER;
+        if (!edits.isEmpty()) {
+            Reading best=edits.get(0);
+            float margin=literal-best.score, rival=edits.size()>1 ? edits.get(1).score-best.score : 20;
+            correction=best.text;
+            level=strength(margin,rival,best,n);
+            boolean contraction=best.text.replace("'","").equals(keys);
+            // Two-letter entries in the word lists include many abbreviations that are more often typos.
+            if (n==2 && !CHAT.contains(keys)) level=margin>=(contraction ? 5 : 6.5f) && best.edits==1 && !best.gap ? BOLD : NEVER;
+            else if (known) level=realWord(keys,best,margin,points,model.ids.containsKey(keys));
+            if (dotted) level=Math.max(level,margin<4 ? NEVER : best.edits==1 ? BALANCED : BOLD);
+            if (personal.contains(keys) || typed.substring(1).chars().anyMatch(Character::isUpperCase)) level=NEVER;
+        }
+        // Completions are for the strip. They never compete for an automatic change on Space.
+        Map<String,Float> strip=new HashMap<>();
+        for (Reading r:edits) strip.put(r.text,r.score);
+        if (!dotted) for (String w:words.completions(keys)) if (w.length()>n)
+            strip.merge(w,1.6f+1.05f*(w.length()-n)+s.language(w),Math::min);
+        List<String> best=new ArrayList<>(strip.keySet());
+        best.sort(Comparator.<String,Float>comparing(strip::get).thenComparing(Comparator.naturalOrder()));
+        if (best.size()>3) best=new ArrayList<>(best.subList(0,3));
+        if (level<NEVER && !best.contains(correction)) best.set(best.size()-1,correction);
+        return new TapResult(best,level,level<NEVER ? correction : null);
     }
 
-    // A period by the edge of Space can hide a boundary even if the next
-    // word also contains typos. Keep recognizable domains and short suffixes.
-    private void dottedEdits(String raw,String left,WordModel model,Set<String> personal,
-                             Point[] points,Map<String,Float> costs,Map<String,Integer> levels) {
-        int i=raw.indexOf('.');
-        if (points==null || i<3 || i!=raw.lastIndexOf('.') || raw.length()-i<6 ||
-                profile.support('.',' ',points[i])<.4f) return;
-        String a=raw.substring(0,i), b=raw.substring(i+1);
-        if (a.equals("www") || !token(a,model,personal) || words.contains(b) || DOMAINS.contains(b)
-                || personal.contains(a) || personal.contains(b) || model.evidence(a)<2) return;
-        var options=candidates(b,false);
-        nearby(b,options);
-        model.prepare(left+a+" ");
-        for (var e:options.entrySet()) {
-            String w=e.getKey();
-            float evidence=model.evidence(w);
-            if (w.length()!=b.length() || evidence<3 || DOMAINS.contains(w)) continue;
-            String phrase=a+" "+w;
-            costs.put(phrase,.74f+e.getValue()-.10f*evidence);
-            levels.put(phrase,evidence>=5 ? 3 : 4);
-        }
-        model.prepare(left);
+    // Both spellings are words, so the taps alone can't show a mistake. Require one touch near the
+    // edge of its key and a large difference in context. A missing apostrophe can wait for the next word.
+    // The model knows nothing about rarer dictionary words, so the alternative must itself be expected.
+    private int realWord(String keys,Reading best,float margin,Point[] points,boolean modeled) {
+        if (best.text.endsWith("n't") && best.text.replace("'","").equals(keys)) return margin>=3 ? BALANCED : NEVER;
+        if (best.gap) return NEVER;
+        return points!=null && keys.length()>=3 && best.edits==1 && best.text.length()==keys.length() &&
+                best.taps<=2.5f && margin>=5 && (modeled || best.score-best.taps<=8) ? BOLD : NEVER;
     }
 
-    // Require a single neighboring slip, a clear physical preference for the
-    // alternative and a large contextual advantage before touching a real word.
-    private boolean strongSlip(String raw,String word,Point[] points) {
-        if (points==null || raw.length()!=word.length() || profile.count<100) return false;
-        for (int i=0;i<raw.length();i++) {
-            char a=raw.charAt(i),b=word.charAt(i);
-            if (a!=b) {
-                Point p=points[i];
-                return p!=null && Board.center(a).distance2(p)>=.16f &&
-                        Board.center(b).distance2(p)<.48f && profile.support(a,b,p)>.7f;
+    /** One way to divide the taps into two words. The cost covers a space that is out of place. */
+    private record Division(String keys,Point[] points,int end,int start,float cost) {}
+
+    private static Division swapped(String keys,Point[] points,int i,int end) {
+        char[] c=keys.toCharArray();
+        char first=c[i];
+        c[i]=c[i+1];
+        c[i+1]=first;
+        Point[] moved=points==null ? null : points.clone();
+        if (moved!=null) {
+            Point p=moved[i];
+            moved[i]=moved[i+1];
+            moved[i+1]=p;
+        }
+        return new Division(new String(c),moved,end,end+1,TapSearch.SWAPPED);
+    }
+
+    /** Reconsider the previous word and the space after it, now that the next word is complete. */
+    TapResult joins(String raw, String left, WordModel model, Set<String> personal, Point[] points) {
+        TapResult none=new TapResult(List.of(),NEVER);
+        String keys=raw.toLowerCase(Locale.ROOT).replace('’','\'');
+        if (raw.length()>30 || !keys.matches("[a-z][a-z']* {1,2}[a-z']+") || !raw.substring(1).equals(raw.substring(1).toLowerCase(Locale.ROOT)))
+            return none;
+        int gap=keys.indexOf(' '), next=keys.lastIndexOf(' ')+1, n=keys.length();
+        String a=keys.substring(0,gap), b=keys.substring(next);
+        boolean twice=next-gap>1;
+        if (personal.contains(a) || personal.contains(b) || gap<2 && !twice) return none;
+        boolean aKnown=known(a,model), bKnown=known(b,model);
+        // The game or editor already changed this word, so its touches no longer line up.
+        boolean settled=points!=null && points[0]==null;
+        Session s=new Session(left,model,personal);
+        s.at(left);
+        float first=s.language(a);
+        // A lone letter can be the start of a list or a label. Only attach it to a fragment,
+        // or drop it after a word that already ends with that letter.
+        boolean fragment=b.length()==1 && !twice;
+        boolean echo=fragment && settled && a.endsWith(b);
+        if (fragment && !echo && (b.equals("a") || b.equals("i") || aKnown)) return none;
+        s.at(left+a+" ");
+        float literal=first+s.language(b)+(twice ? TapSearch.REPEATED : 0), kept=literal;
+        var tails=words.whole(keys,points,next,profile,limit(b.length()));
+        for (var t:tails) kept=Math.min(kept,first+t.cost()+s.language(t.word())+(twice ? TapSearch.REPEATED : 0));
+        s.best=kept;
+        s.at(left);
+        if (echo) s.offer(a,first,TapSearch.SWAPPED,1,true);
+        else if (!twice && a.length()+b.length()>=3) for (var m:words.whole(keys,points,0,profile,12)) {
+            // Keep every letter. Only the space is in doubt.
+            if (m.word().length()<a.length()+b.length() || fragment && m.word().charAt(m.word().length()-1)!=b.charAt(0)) continue;
+            s.offer(m.word(),s.language(m.word()),m.cost(),m.edits(),true);
+        }
+        List<Division> divisions=new ArrayList<>();
+        if (twice) {
+            // One of the two spaces was a letter from the row above.
+            divisions.add(new Division(keys,points,gap+1,next,0));
+            divisions.add(new Division(keys,points,gap,gap+1,0));
+        } else if (!fragment) {
+            divisions.add(new Division(keys,points,gap,next,0));
+            if (!settled && b.length()>1) divisions.add(swapped(keys,points,gap,gap+1));
+            if (!settled && gap>1) divisions.add(swapped(keys,points,gap-1,gap-1));
+        }
+        for (Division d:divisions) {
+            boolean moved=twice || d.cost>0;
+            String head=d.keys.substring(0,d.end), tail=d.keys.substring(d.start);
+            float room=twice ? 8 : moved ? 5.5f : limit(gap);
+            List<Head> heads=new ArrayList<>();
+            s.at(left);
+            for (var m:words.whole(head,d.points==null ? null : Arrays.copyOf(d.points,d.end),0,profile,room)) {
+                if (!part(m.word()) || m.word().equals(a) || !plausible(m.word(),model)) continue;
+                heads.add(new Head(m.word(),0,d.cost+m.cost(),d.cost+m.cost()+s.language(m.word()),m.edits()+(d.cost>0 ? 1 : 0)));
+            }
+            // Only the second space can be a letter if the first word stays as it is.
+            if (twice && d.end==gap) heads.add(new Head(a,0,0,first,0));
+            heads.sort(Comparator.comparingDouble(Head::score).thenComparing(Head::word));
+            var endings=moved ? words.whole(d.keys,d.points,d.start,profile,room) : tails;
+            for (Head h:heads.subList(0,Math.min(3,heads.size()))) {
+                if (s.hopeless(h.score)) break;
+                s.at(left+h.word+" ");
+                if (tail.indexOf(' ')<0 && (!moved || known(tail,model)))
+                    s.offer(h.word+" "+tail,h.score-h.taps+s.language(tail),h.taps,h.edits,moved);
+                for (var t:endings) if (t.edits()>0 && part(t.word()) && plausible(t.word(),model) && !(twice && t.word().equals(b)))
+                    s.offer(h.word+" "+t.word(),h.score-h.taps+s.language(t.word()),h.taps+t.cost(),h.edits+t.edits(),moved);
             }
         }
-        return false;
-    }
-
-    TapResult suggest(String typed, String left, WordModel model, Set<String> personal,Point[] points) {
-        String prefix = typed.toLowerCase(Locale.ROOT).replace('’', '\'');
-        int n = prefix.length();
-        if (n == 0 || n > 30 || !prefix.chars().allMatch(c -> ALPHABET.indexOf(c)>=0 || c=='.'))
-            return new TapResult(List.of(),4);
-        Map<String,Float> options = prefix.contains(".") ? new HashMap<>() : candidates(prefix,true);
-        Map<String,Integer> levels = new HashMap<>();
-        boolean known = words.contains(prefix);
-        if (!known && !prefix.contains(".")) nearby(prefix,options);
-        options.replaceAll((word,cost) -> {
-            float evidence = model.ids.containsKey(word) ? model.evidence(word) : -1;
-            float edit = n == 2 && !word.startsWith(prefix) ? .60f : 0;
-            // Prefix completion never fires on a space. Avoid overwriting valid spellings.
-            if (n >= 3 && !word.startsWith(prefix) && !known && model.ids.containsKey(word)) {
-                int level = cost <= .35f ? 1 : cost <= .88f ? 2 : 3;
-                if (evidence < 1 || n==3 && cost>.35f) level = Math.max(level,3);
-                if (evidence < -1) level = 4;
-                if (cost==TWO_SLIPS && (evidence<.5f || n==5 && evidence<3)) level=4;
-                levels.put(word,level);
-            } else if (n>=3 && cost==ADJACENT && modelOnly.contains(prefix) && !modelOnly.contains(word)
-                    && model.evidence(prefix)<-1 && evidence>10 && typed.equals(prefix)) {
-                // Model tokens include noisy spellings absent from the spelling dictionary.
-                levels.put(word,3);
-            } else if (known && n>=3 && cost==ADJACENT && typed.equals(prefix) &&
-                    !personal.contains(prefix) && !modelOnly.contains(word) && evidence>=6 &&
-                    evidence-model.evidence(prefix)>5 && model.evidence(prefix)<2 &&
-                    strongSlip(prefix,word,points)) {
-                levels.put(word,3);
-            } else if (word.endsWith("n't") && word.replace("'","").equals(prefix)
-                    && evidence-model.evidence(prefix)>4 && !prefix.equals("cant")) levels.put(word,2);
-            return cost + edit - .102f * evidence - (personal.contains(word) ? .9f : 0);
-        });
-        splits(prefix, left, model, personal, options, levels);
-        splitEdits(prefix,left,model,personal,options,levels);
-        dottedEdits(prefix,left,model,personal,points,options,levels);
-        if (points!=null) options.replaceAll((word,cost)->cost-profile.bonus(prefix,word,points));
-        List<String> best = options.keySet().stream().sorted(Comparator.<String,Float>comparing(options::get)
-                .thenComparing(Comparator.naturalOrder())).limit(3).collect(java.util.stream.Collectors.toList());
-        if (best.isEmpty() || personal.contains(prefix) || typed.substring(1).chars().anyMatch(Character::isUpperCase))
-            return new TapResult(best,4);
-        int level = levels.getOrDefault(best.get(0),4);
-        if (best.size()>1) {
-            float margin = options.get(best.get(1))-options.get(best.get(0));
-            if (margin < .065f) level = Math.max(level,3);
-            else if (margin < .22f) level = Math.max(level,2);
-        }
-        return new TapResult(best,level);
+        s.at(left);
+        List<Reading> found=s.ranked();
+        if (found.isEmpty()) return none;
+        Reading best=found.get(0);
+        // It also has to beat correcting the current word alone.
+        float margin=kept-best.score;
+        int level=NEVER;
+        int space=best.text.indexOf(' ');
+        String head=space<0 ? "" : best.text.substring(0,space);
+        boolean contraction=head.replace("'","").equals(a.replace("'",""));
+        if (best.gap) {
+            boolean intact=aKnown && bKnown;
+            if (margin>=(intact ? 3.5f : 2)) level=intact || best.edits>1 || margin<4 ? BOLD : BALANCED;
+        } else if (contraction) level=a.indexOf('\'')>=0 && !settled ? NEVER : margin>=4 ? BALANCED : margin>=2.5f ? BOLD : NEVER;
+        else if (settled) level=NEVER;
+        else if (!aKnown || a.length()==2 && !CHAT.contains(a) && margin>=6.5f) level=margin>=3 ? BOLD : NEVER;
+        else if (points!=null && best.taps<=5 && margin>=6) level=BOLD;
+        if (level==NEVER && margin<0) return none;
+        return new TapResult(List.of(best.text),level,level<NEVER ? best.text : null);
     }
 }
