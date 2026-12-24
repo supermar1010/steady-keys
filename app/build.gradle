@@ -16,6 +16,8 @@ android {
         // CI passes -PbuildNumber=<run number> so every build can update the previous one in place.
         def buildNumber = project.findProperty('buildNumber')
         if (buildNumber) versionCode buildNumber.toInteger()
+        // Must name the first instrumentation in the test manifest: Gradle overwrites that entry with this.
+        testInstrumentationRunner 'dev.steady.keys.test.ShiftTest'
         versionNameSuffix buildNumber ? "-fork.${buildNumber}" : "-fork"
     }
 
