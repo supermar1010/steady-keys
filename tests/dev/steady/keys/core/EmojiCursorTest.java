@@ -23,6 +23,12 @@ public final class EmojiCursorTest {
             check(index.search(pair.getKey()).get(0).glyph().equals(pair.getValue()), pair.getKey());
         check(index.search("  joy   tear ").stream().anyMatch(e -> e.glyph().equals("😂")), "keyword matching");
         check(index.search("thumbs dark").stream().anyMatch(e -> e.glyph().equals("👍🏿")), "skin tone");
+        // German terms, with or without umlauts, next to the English ones.
+        for (var pair : Map.of("Löwe","🦁","lowe","🦁","Fahrrad","🚲","brezel","🥨","rotes Herz","❤️","Rakete","🚀",
+                "Katze","🐈").entrySet())
+            check(index.search(pair.getKey()).get(0).glyph().equals(pair.getValue()), pair.getKey() + index.search(pair.getKey()).get(0));
+        check(EmojiIndex.fold("Süße Grüße").equals("susse grusse"), "folding");
+        check(index.search("Fuß").equals(index.search("fuss")) && !index.search("Fuß").isEmpty(), "sharp s");
         check(index.search("kjhzzz").isEmpty(), "unrelated results");
         EmojiIndex filtered = new EmojiIndex(new FileInputStream(asset), glyph -> glyph.equals("🐈"));
         check(filtered.search("cat").size() == 1 && filtered.search("rocket").isEmpty(), "unsupported glyph");
