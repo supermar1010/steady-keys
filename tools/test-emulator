@@ -224,3 +224,7 @@ check_text "I think we're"
 result=$(adb -e shell am instrument -w dev.steady.keys.test/.ShiftTest)
 echo "$result"
 echo "$result" | grep -q 'test=PASS'
+# Slides from backspace into a separate editor app: highlight, delete, cancel and stale text.
+result=$(adb -e shell am instrument -w dev.steady.keys.test/.SlideTest)
+echo "$result"
+echo "$result" | grep -q 'test=PASS'
