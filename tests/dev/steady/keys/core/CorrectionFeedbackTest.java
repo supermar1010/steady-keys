@@ -115,7 +115,7 @@ public final class CorrectionFeedbackTest {
         for (int i=0;i<40;i++) undone.record(Kind.SLIP,false);
         check(result.correction(2,undone)==null,"a repeatedly undone kind holds back");
         check(result.correction(0,undone)==null,"Off still applies nothing");
-        var wide=new Decoder.TapResult(List.of("work"),2,"work",Kind.SLIP,9f);
+        var wide=new Decoder.TapResult(List.of("work"),2,"work",Kind.SLIP,15f);
         check("work".equals(wide.correction(2,undone)),"a clear-cut correction still applies");
         var unclassified=new Decoder.TapResult(List.of("work"),2,"work",null,0);
         check("work".equals(unclassified.correction(2,undone)),"an unclassified change is not held back");
@@ -127,8 +127,51 @@ public final class CorrectionFeedbackTest {
         check("the".equals(teh.correction(2)),"teh becomes the");
         check(teh.kind()==Kind.TRANSPOSITION,"a real correction is classified, got "+teh.kind());
         check(teh.margin()>0,"a real correction has a margin, got "+teh.margin());
+        // The margins real typos win by in Balanced have to be within reach of what undoing demands.
+        String[] typos={"teh","becuase","tommorow","meetign","thsi","peopel","shoudl","freind","baout","wrok"};
+        int applied=0, held=0;
+        for (String typo:typos) {
+            var ranked=d.rankTaps(typo,"i think ");
+            if (ranked.correction(2)==null) continue;
+            applied++;
+            var tired=new CorrectionFeedback();
+            for (int i=0;i<3;i++) tired.record(ranked.kind(),false);
+            check(ranked.correction(2,tired)!=null,"three undos are not a habit: "+typo);
+            for (int i=0;i<37;i++) tired.record(ranked.kind(),false);
+            if (ranked.correction(2,tired)==null) held++;
+        }
+        check(applied>=6 && held*3>=applied,"undoing has to hold back real corrections, got "+held+" of "+applied);
         var none=d.rankTaps("the","");
         check(none.correction(2)==null && none.kind()==null,"an untouched word has no kind");
+    }
+
+    private static EditorContext caret(String text) { return new EditorContext(text,0,text.length(),text.length()); }
+
+    private static void outcomes() {
+        var log=new StringBuilder();
+        var o=new Outcomes(new Outcomes.Learner() {
+            public void corrected(Kind kind,boolean stood) { log.append(stood ? "+" : "-").append(kind); }
+            public void typed(String target,String keys,Board.Point[] points) { log.append("=").append(target); }
+        });
+        java.util.function.BiConsumer<String,Runnable> expect=(want,steps) -> {
+            log.setLength(0);
+            steps.run();
+            check(log.toString().equals(want),"expected "+want+", got "+log);
+            check(want.isEmpty() || !o.waiting(),"an outcome counts once");
+            o.clear();
+        };
+        Runnable fixed=() -> o.finished(Kind.TRANSPOSITION,"the","teh",null,caret("the "));
+        expect.accept("+TRANSPOSITION=the",() -> { fixed.run(); o.next(caret("the "),false); });
+        // The next word's own typo comes later and must not cancel the outcome.
+        expect.accept("+TRANSPOSITION=the",() -> { fixed.run(); o.next(caret("the "),false); o.next(caret("the c"),true); });
+        expect.accept("",() -> { fixed.run(); o.next(caret("the "),true); });
+        expect.accept("",() -> { fixed.run(); o.next(new EditorContext("the ",0,1,1),false); });
+        expect.accept("",() -> { fixed.run(); o.next(null,false); });
+        expect.accept("-TRANSPOSITION",() -> { fixed.run(); o.undone(); o.next(caret("teh"),false); });
+        expect.accept("-TRANSPOSITION",() -> { fixed.run(); o.undone(); o.next(caret("teh"),true); });
+        expect.accept("+TRANSPOSITION",() -> { fixed.run(); o.undone(); o.reapplied(); });
+        expect.accept("=cat",() -> { o.finished(null,"cat","cat",null,caret("cat ")); o.next(caret("cat "),false); });
+        expect.accept("",() -> { fixed.run(); o.clear(); o.next(caret("the "),false); });
     }
 
     public static void main(String[] args) throws Exception {
@@ -136,6 +179,7 @@ public final class CorrectionFeedbackTest {
         margins();
         storage();
         aggregates();
+        outcomes();
         gate();
         System.out.println("Passed repair classes, earned margins, decay, storage and the correction gate");
     }

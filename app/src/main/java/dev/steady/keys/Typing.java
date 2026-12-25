@@ -17,6 +17,7 @@ import dev.steady.keys.core.DeleteRange;
 import dev.steady.keys.core.ShiftState;
 import dev.steady.keys.core.Spelling;
 import dev.steady.keys.core.CorrectionFeedback;
+import dev.steady.keys.core.Outcomes;
 import dev.steady.keys.core.Decoder;
 import dev.steady.keys.core.SwipeProfile;
 import dev.steady.keys.core.Swipe;
@@ -52,11 +53,7 @@ final class Typing implements KeysView.Listener {
     private EditorContext pendingI, confirmed;
     private final TapRun run = new TapRun();
     private final TypingProfile learning;
-    /** An applied correction, or an accepted run of taps, waiting for the next key to confirm it. */
-    private record Settling(CorrectionFeedback.Kind kind, String target, String keys, Board.Point[] points) {}
-    private Settling settling;
-    // A correction Backspace took back. Punctuation next means only the space was in the way.
-    private CorrectionFeedback.Kind reverted;
+    private final Outcomes outcomes;
     private boolean allowReplay;
     // Whether this editor allows what is typed in it to teach anything. False for passwords, email
     // and web addresses, and for a field that asks for no personalized learning.
@@ -74,7 +71,8 @@ final class Typing implements KeysView.Listener {
         this.connection = connection;
         this.practice = practice;
         crossing = new CrossingFile(context);
-        learning = new TypingProfile(context);
+        learning = TypingProfile.of(context);
+        outcomes = new Outcomes(learning);
         keys = new KeysView(context, this, practice);
         AssetManager assets = context.getAssets();
         worker.execute(() -> {
@@ -175,8 +173,9 @@ final class Typing implements KeysView.Listener {
     void refreshTapProfile() {
         if (privateField || !active) return;
         // Game rounds and ordinary typing describe the same thumbs, so they share one fit.
-        TapProfile.Builder typed=learning.taps(keys.getContext());
+        TapProfile.Builder typed=learning.taps();
         Future<TapProfile> fitted=CrossingFile.IO.submit(() -> {
+            if (!crossing.tapsEnabled()) return TapProfile.GENERIC;
             TapProfile.Builder games=crossing.tapBuilder();
             if (games!=null) typed.merge(games);
             return typed.build();
@@ -189,25 +188,9 @@ final class Typing implements KeysView.Listener {
         });
     }
 
-    /** Drops an unresolved word. Walking away from an editor says nothing either way. */
-    private void dropSettling() {
-        settling = null;
-        reverted = null;
-    }
-
-    /**
-     * Resolves the previous word now that another key has arrived. A deletion means the person went
-     * back to it, so its taps teach nothing; only a correction that Backspace actually took back
-     * counts against its kind.
-     */
-    private void settle(boolean deleted) {
-        Settling pending = settling;
-        CorrectionFeedback.Kind back = reverted;
-        dropSettling();
-        if (back != null) learning.settled(back, false);
-        if (pending == null || deleted) return;
-        learning.settled(pending.kind, true);
-        learning.observed(pending.target, pending.keys, pending.points);
+    /** Lets the last word teach something. Call before the editor applies the next input. */
+    private void settle(EditorContext at, boolean deletes) {
+        outcomes.next(at, deletes);
         learning.flush();
     }
 
@@ -239,7 +222,7 @@ final class Typing implements KeysView.Listener {
         pendingI = null;
         confirmed = null;
         motion.finish();
-        dropSettling();
+        outcomes.clear();
         learning.flush();
         keys.log.stop();
         keys.log.allowed=false;
@@ -464,6 +447,7 @@ final class Typing implements KeysView.Listener {
             words[i] = ShiftState.applyWord(result.get(i).word(), mode, capitalize);
         }
         words = distinct(words);
+        settle(at,false);
         // The successful swipe supplies its own word boundary. Undo still
         // removes only that swipe and its space.
         if (!prefix.isEmpty()) finishPronoun(ic, at);
@@ -497,6 +481,7 @@ final class Typing implements KeysView.Listener {
             return;
         }
         holdStrip();
+        settle(choice.at,false);
         pendingI = null;
         edits.clear();
         run.clear();
@@ -577,6 +562,7 @@ final class Typing implements KeysView.Listener {
                 pendingI = null;
                 String value = held ? key : ShiftState.apply(key, mode, mode == ShiftState.Mode.AUTO && sentenceStart(ic));
                 EditorContext before=cursor(ic);
+                settle(before,false);
                 if (literal(ic,value) && !privateField) {
                     EditorContext after=cursor(ic);
                     run.tapped(before,after,value,point);
@@ -715,6 +701,7 @@ final class Typing implements KeysView.Listener {
             InputConnection ic = connection.get();
             if (range != null && words > 0 && range.shown(located(ic), words)) {
                 keys.log.target(e.trace);
+                settle(null,true);
                 pendingI = confirmed = null;
                 run.clear();
                 edits.clear();
@@ -775,24 +762,22 @@ final class Typing implements KeysView.Listener {
                     replace(ic,at,undo.from(),undo.to(),undo.value(),null);
                     if (trace!=null) trace.label="Undo correction";
                     run.undone(cursor(ic));
-                    // Wait for the next key: punctuation here only removes the space.
-                    if (settling!=null) reverted=settling.kind;
-                    settling=null;
+                    outcomes.undone();
                     edited();
                     return;
                 }
             }
             TapRun.Again again=separator && !privateField ? run.again(at,key) : null;
             if (again!=null) {
-                if (reverted!=null) learning.settled(reverted,true);
-                dropSettling();
+                outcomes.reapplied();
+                learning.flush();
                 replace(ic,at,again.word().from(),again.word().to(),again.result()+key,null);
                 run.corrected(cursor(ic),again.word().value(),again.result()+key,point);
                 if (trace!=null) trace.label=again.word().value()+" → "+again.result();
                 edited();
                 return;
             }
-            settle(deleted || Board.DELETE_WORD.equals(key));
+            if (outcomes.waiting()) settle(at!=null ? at : cursor(ic),deleted || Board.DELETE_WORD.equals(key));
             if (pendingI!=null) {
                 if (Board.ENTER.equals(key) || EditorContext.endsPronoun(key.codePointAt(0)))
                     finishPronoun(ic,cursor(ic));
@@ -841,7 +826,7 @@ final class Typing implements KeysView.Listener {
     private void correct(InputConnection ic, EditorContext at, Word tail, Word pair, String separator,
                          int level, ReplayLog.Action trace, Board.Point point) {
         var points=run.touches(tail,pair);
-        CorrectionFeedback feedback=learning.feedback(keys.getContext());
+        CorrectionFeedback feedback=learning.feedback();
         int token=generation;
         busy=true;
         cancelSuggestions();
@@ -857,7 +842,7 @@ final class Typing implements KeysView.Listener {
                         String result=word.matchCase(candidate);
                         replace(ic,at,word.from(),word.to(),result+separator,null);
                         run.corrected(cursor(ic),word.value(),result+separator,point);
-                        if (personalized) settling=new Settling(decision.kind(),result,word.value(),touched);
+                        if (personalized) outcomes.finished(decision.kind(),result,word.value(),touched,cursor(ic));
                         if (trace!=null) {
                             trace.label=word.value()+" → "+result;
                             trace.choices=decision.ranked().choices().toArray(new String[0]);
@@ -865,7 +850,7 @@ final class Typing implements KeysView.Listener {
                     } else {
                         literal(ic,separator);
                         // Nothing was changed, so the keys that were pressed are the keys that were meant.
-                        if (word!=null && personalized) settling=new Settling(null,word.value(),word.value(),touched);
+                        if (word!=null && personalized) outcomes.finished(null,word.value(),word.value(),touched,cursor(ic));
                         if (separator.equals(".") || separator.equals(" ")) run.tapped(at,cursor(ic),separator,point);
                         else run.clear();
                     }

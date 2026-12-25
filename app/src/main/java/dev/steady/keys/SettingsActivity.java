@@ -99,7 +99,7 @@ public final class SettingsActivity extends Activity {
             findPreference("words").setSummary(words == 0 ? getString(R.string.words_none) :
                     getResources().getQuantityString(R.plurals.words_saved, words, words));
             ((SwitchPreference) findPreference("learn_typing")).setChecked(KeyboardSettings.learning(context));
-            TypingProfile learned = new TypingProfile(context);
+            TypingProfile learned = TypingProfile.of(context);
             int taps = learned.tapCount(), corrections = learned.correctionCount();
             Preference forget = findPreference("forget");
             forget.setEnabled(taps > 0 || corrections > 0);
@@ -109,14 +109,14 @@ public final class SettingsActivity extends Activity {
                             getResources().getQuantityString(R.plurals.learn_corrections, corrections, corrections)));
         }
 
-        // Clearing is explicit and immediate. The keyboard picks up the empty profile on its next session.
+        // The keyboard fits its touch model again the next time it opens.
         private void forget() {
             new AlertDialog.Builder(getActivity())
                     .setTitle(R.string.learn_forget_ask)
                     .setMessage(R.string.learn_forget)
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.learn_forgotten, (d, which) -> {
-                        new TypingProfile(getActivity()).forget();
+                        TypingProfile.of(getActivity()).forget();
                         refresh();
                     })
                     .show();

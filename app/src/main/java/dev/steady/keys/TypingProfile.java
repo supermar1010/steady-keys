@@ -4,65 +4,66 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import dev.steady.keys.core.Board;
 import dev.steady.keys.core.CorrectionFeedback;
+import dev.steady.keys.core.Outcomes;
 import dev.steady.keys.core.TapProfile;
 import java.util.Arrays;
 
-
 /**
  * What ordinary typing has taught this device, in private app storage excluded from Android backup.
+ * {@link TapProfile.Builder} keeps five sums for each key and {@link CorrectionFeedback} two counts for
+ * each kind of repair. Neither holds a word or anything with an order. Main thread only.
  *
- * <p>Two aggregates, and nothing else. {@link TapProfile.Builder} keeps five sums for each letter,
- * Space and period, which say where that key is usually touched. {@link CorrectionFeedback} keeps a
- * kept and an undone count for each kind of repair. Neither holds a word, a key sequence, a single
- * coordinate or anything with an order, so no text can be read back out of them.
- *
- * <p>A word only teaches anything once the next key shows it was accepted: a correction that
- * Backspace took back teaches the opposite, and a word the person went back to fix teaches nothing.
+ * <p>The keyboard and the settings share one instance. With two, the keyboard would write back what
+ * the settings had just cleared.
  */
-final class TypingProfile {
-    /** Taps to keep. Past this the oldest are faded so a grip that changed can win. */
+final class TypingProfile implements Outcomes.Learner {
+    /** Past this many taps the oldest fade, so a grip that changed can win. */
     private static final double LIMIT = 12000;
+    private static TypingProfile shared;
 
+    private final Context context;
     private final SharedPreferences prefs;
     private TapProfile.Builder taps;
     private CorrectionFeedback feedback;
     private boolean dirty;
 
-    TypingProfile(Context context) {
+    static TypingProfile of(Context context) {
+        if (shared == null) shared = new TypingProfile(context.getApplicationContext());
+        return shared;
+    }
+
+    private TypingProfile(Context context) {
+        this.context = context;
         prefs = context.getSharedPreferences("learning", Context.MODE_PRIVATE);
         taps = TapProfile.Builder.load(prefs.getString("taps", null));
         feedback = CorrectionFeedback.load(prefs.getString("corrections", null));
     }
 
-    /** Live even when learning is off, so turning the switch back on keeps what was already learned. */
-    CorrectionFeedback feedback(Context context) {
-        return KeyboardSettings.learning(context) ? feedback : CorrectionFeedback.NEUTRAL;
-    }
+    // Off neither adds to what was learned nor uses it. It stays stored until it is forgotten.
+    private boolean enabled() { return KeyboardSettings.learning(context); }
+
+    CorrectionFeedback feedback() { return enabled() ? feedback : CorrectionFeedback.NEUTRAL; }
 
     /** A copy to hand to a worker, so later typing cannot change it underneath. */
-    TapProfile.Builder taps(Context context) {
+    TapProfile.Builder taps() {
         TapProfile.Builder copy = new TapProfile.Builder();
-        if (KeyboardSettings.learning(context)) copy.merge(taps);
+        if (enabled()) copy.merge(taps);
         return copy;
     }
 
     int tapCount() { return (int) Math.round(taps.taps()); }
     int correctionCount() { return feedback.count(); }
 
-    /**
-     * One accepted word. {@code target} is the spelling that stood and {@code keys} the keys actually
-     * pressed for it, so a repaired word teaches where the slip landed.
-     */
-    void observed(String target, String keys, Board.Point[] points) {
-        if (target == null || keys == null || points == null || points.length != keys.length()) return;
+    /** {@code keys} are the keys pressed for {@code target}, so a repaired word shows where the slip landed. */
+    @Override public void typed(String target, String keys, Board.Point[] points) {
+        if (!enabled() || points == null || points.length != keys.length()) return;
         taps.add(target, keys, Arrays.asList(points));
         if (taps.taps() > LIMIT) taps.fade(LIMIT / taps.taps());
         dirty = true;
     }
 
-    /** Whether an applied correction of this kind stood. */
-    void settled(CorrectionFeedback.Kind kind, boolean stood) {
-        if (kind == null) return;
+    @Override public void corrected(CorrectionFeedback.Kind kind, boolean stood) {
+        if (!enabled()) return;
         feedback.record(kind, stood);
         dirty = true;
     }
@@ -73,11 +74,11 @@ final class TypingProfile {
         prefs.edit().putString("taps", taps.save()).putString("corrections", feedback.save()).apply();
     }
 
-    /** Throws away everything learned so far. The games' own calibration data is untouched. */
+    /** The games' own calibration data is untouched. */
     void forget() {
         taps = new TapProfile.Builder();
         feedback = new CorrectionFeedback();
         dirty = false;
-        prefs.edit().remove("taps").remove("corrections").apply();
+        prefs.edit().clear().apply();
     }
 }

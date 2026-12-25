@@ -48,13 +48,13 @@
     </plurals>
     <string name="learn_forget_ask">Forget what I’ve typed?</string>
     <string name="learn_forget">This clears where you touch each key and which corrections you undid. Your words, saved games and settings stay.</string>
-    <string name="learn_forgotten">Forgotten</string>
+    <string name="learn_forgotten">Forget</string>
     <string name="settings_tips">Typing tips</string>
     <string name="tips_detail">Swiping, undo, cursor and emoji</string>
     <string name="tips">• Tap keys, or slide through the letters of a word to swipe it.\n\n• Press backspace right after a correction to get back what you typed.\n\n• Hold the spacebar and drag to move the cursor.\n\n• Tap the smiley beside the spacebar for emoji.\n\n• Tap the gear above Q to change settings or switch keyboards.</string>
     <string name="settings_about">About</string>
     <string name="settings_privacy">Privacy</string>
-    <string name="privacy_detail">Works offline and has no internet permission. What you type stays on this device, and only ever as counts and averages.</string>
+    <string name="privacy_detail">Works offline and has no internet permission. What you type stays on this device. Learning keeps only counts and averages.</string>
     <string name="settings_licenses">Open-source licenses</string>
     <string name="settings_version">Version</string>
     <string name="settings_developer">Advanced</string>

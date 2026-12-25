@@ -11,28 +11,32 @@ import java.util.Locale;
  * so a kind that stops being applied drifts back to its normal threshold and gets tried again.
  */
 public final class CorrectionFeedback {
-    /** What a correction changed, from the taps and the spelling it was read as. */
+    /**
+     * What a correction changed, from the taps and the spelling it was read as. The spans have to reach
+     * well into the margins that kind wins by. A typo fix needs 4 to apply in Balanced at all and
+     * typically has about 10, so a smaller span would never hold one back.
+     */
     public enum Kind {
         /** The same letters with a capital, an umlaut or ß. These margins are small to begin with. */
-        RESTORED(1.5f),
+        RESTORED(4),
         /** A missing apostrophe, as in "were" for "we're". */
-        APOSTROPHE(3),
+        APOSTROPHE(14),
         /** One letter read as a neighbouring key. */
-        SLIP(4),
+        SLIP(14),
         /** Two neighbouring letters in the wrong order. */
-        TRANSPOSITION(4),
+        TRANSPOSITION(14),
         /** A letter that never landed. */
-        OMISSION(4),
+        OMISSION(14),
         /** A stray letter removed. */
-        INSERTION(4),
+        INSERTION(14),
         /** A space put into a run of taps. */
-        SPLIT(4),
+        SPLIT(12),
         /** A space taken out, joining two words. */
-        JOIN(4),
+        JOIN(12),
         /** A space that moved, with the letters either side kept. */
-        SPACE(4),
+        SPACE(12),
         /** More than one letter changed at once. */
-        MULTIPLE(5);
+        MULTIPLE(10);
 
         /** How much extra margin, in nats, constant undoing can demand of this kind. */
         final float span;
