@@ -201,12 +201,23 @@ public final class BilingualTest {
         keeps("ich habe ", "herumgesessen", "durchgeblättert");
     }
 
+    private static void completes(String left, String keys, String... without) {
+        List<String> words = d.rankTaps(keys, left, centers(keys)).choices();
+        check(words.size() == 3 && Collections.disjoint(words, List.of(without)), left + "[" + keys + "] offers " + words);
+    }
     private static void predictions() {
         List<String> de = List.of(d.nextWords("Vielen ")), en = List.of(d.nextWords("Thank "));
         check(de.contains("Dank"), "Vielen " + de);
         check(en.contains("you"), "Thank " + en);
         for (String w : d.nextWords("Wir haben kein ")) check(Character.isLetter(w.charAt(0)), w);
         check(Arrays.stream(d.nextWords("Ich habe keine ")).anyMatch(w -> List.of("Ahnung", "Zeit", "Lust", "Angst").contains(w)), "nouns");
+        // One letter fits everyday words of the other language, which a settled sentence rarely needs.
+        completes("They were going to the ", "w", "wir", "wo");
+        completes("I think that ", "d", "der", "die", "du");
+        completes("Wir gehen heute in die ", "w", "we", "what", "with");
+        completes("Ich habe das ", "d", "do", "did");
+        List<String> open = d.rankTaps("w", "", centers("w")).choices();
+        check(open.contains("we") && open.contains("wir"), "either language at first " + open);
     }
 
     private static void personal() {

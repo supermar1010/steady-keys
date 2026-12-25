@@ -139,7 +139,7 @@ If you encounter issues during normal typing in the wild, you can capture those 
 
 [Language](../app/src/main/java/dev/steady/keys/core/Language.java) holds the spellings. The models are lowercase, so German nouns get their capital from the word list. Where both forms exist, as in “essen” and “Essen”, the model's own expectations after articles and after pronouns decide, together with the word before. Umlauts are cheap substitutions of their base letters in the tap search, and share their path in a swipe. Spellings that are too rare to suggest sit in a Bloom filter and are only protected, as are compounds of known nouns.
 
-A valid word in the unlikely language is never respelled for being foreign. It can only gain a capital or an umlaut that makes it the German word.
+A valid word in the unlikely language is never respelled for being foreign. It can only gain a capital or an umlaut that makes it the German word. Once a sentence is clearly in one language, being common in the other no longer helps a word, neither in corrections nor in completions of the first letters.
 
 Game rounds name the layout they were recorded on. Rounds from before the QWERTZ layout still calibrate everything except Y and Z.
 

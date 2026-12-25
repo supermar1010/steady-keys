@@ -262,7 +262,7 @@ final class TapSuggestions {
         if (!dotted) for (Language l:languages.all()) l.search.completions(keys,(entry,length,cost)->{
             if (length<=n) return;
             for (int e=entry;e<=entry+(l.twin(entry) ? 1 : 0);e++)
-                strip.merge(l.text(e),1.6f+1.05f*(length-n)+cost-languages.score(l,e),Math::min);
+                strip.merge(l.text(e),1.6f+1.05f*(length-n)+cost-languages.completion(l,e),Math::min);
         });
         // The strip has room for three words, not three forms of one.
         List<String> best=new ArrayList<>();

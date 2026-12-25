@@ -217,14 +217,20 @@ final class Languages {
             int same=exact(l,word);
             if (l.bare(at)) continue;
             float p=same>=0 ? score(l,same) : score(l,at)-MISSING_CAPITAL;
-            if (home!=null && l!=home && l!=personal) {
-                float form=l==german ? form(l,same>=0 ? same : at) : 0;
-                p=Math.min(p-form,l.prior+BORROWED)+form;
-            }
-            result=add(result,p);
+            result=add(result,borrow(l,same>=0 ? same : at,p,home));
         }
         return result;
     }
+
+    // In a settled sentence the other language lends rare words, so being common there is no advantage.
+    private float borrow(Language l,int entry,float p,Language home) {
+        if (home==null || l==home || l==personal) return p;
+        float form=l==german ? form(l,entry) : 0;
+        return Math.min(p-form,l.prior+BORROWED)+form;
+    }
+
+    /** The score of a word that only its first letters suggest. */
+    float completion(Language l,int entry) { return borrow(l,entry,score(l,entry),settled()); }
 
     // Swipe scoring adds a bounded bonus for words that stand out from a typical one in the same context.
     private float scale() {
