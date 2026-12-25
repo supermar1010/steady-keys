@@ -222,6 +222,12 @@ final class Typing implements KeysView.Listener {
         keys.show(unavailable ? "Swipe unavailable · tap to type" : idle);
     }
 
+    /** Clearing the words on every key and drawing the next ones a moment later would make the strip flicker. */
+    private void holdStrip() {
+        cancelSuggestions();
+        if (!keys.hold()) clearStrip();
+    }
+
     // Serialize taps behind a pending gesture so rapid typing preserves order.
     private void enqueue(Runnable action) {
         if (busy) pending.add(action);
@@ -268,7 +274,7 @@ final class Typing implements KeysView.Listener {
         if (at == null) { clearStrip(); return; }
         keys.setAutomatic(capsEnabled() && ShiftState.sentenceStart(at.before(), false));
         if (offer != null && offer.at.equals(at)) return;
-        clearStrip();
+        holdStrip();
         history.verify(at);
         if (!at.equals(confirmed)) confirmed = null;
         boolean next = at.collapsed() && (at.end() == at.text().length() ||
@@ -278,7 +284,7 @@ final class Typing implements KeysView.Listener {
         Word typed = run.word(at);
         Word word = next ? new Word(at.start(),at.start(),"") :
                 typed!=null && typed.value().contains(".") ? typed : at.word();
-        if (word == null) return;
+        if (word == null) { clearStrip(); return; }
         boolean capitalize = next && capsEnabled() && ShiftState.sentenceStart(at.before(),true);
         Swipe saved = next ? null : history.get(at, word);
         Word pair = next || saved!=null ? null : run.pair(at);
@@ -288,7 +294,11 @@ final class Typing implements KeysView.Listener {
         String right = at.text().substring(word.to());
         int request = revision;
         worker.execute(() -> {
-            if (request != revision || decoder == null) return;
+            if (request != revision) return;
+            if (decoder == null) {
+                main.post(() -> { if (request == revision) clearStrip(); });
+                return;
+            }
             String[] found;
             int joinIndex=-1;
             if (next) {
@@ -317,8 +327,9 @@ final class Typing implements KeysView.Listener {
             String[] alternatives=distinct(found);
             int merge=joinIndex;
             main.post(() -> {
-                if (request != revision || connection.get() != ic || !at.equals(cursor(ic))) return;
-                if (alternatives.length > 0) {
+                if (request != revision) return;
+                if (alternatives.length == 0 || connection.get() != ic || !at.equals(cursor(ic))) clearStrip();
+                else {
                     offer = new Offer(at, word, saved, alternatives,pair,merge);
                     keys.show("", alternatives);
                 }
@@ -430,15 +441,18 @@ final class Typing implements KeysView.Listener {
         InputConnection ic = connection.get();
         keys.log.target(keys.actionRecord);
         Offer choice = offer;
-        clearStrip();
-        if (choice == null || index < 0 || index >= choice.choices.length || !choice.at.equals(cursor(ic))) return;
+        if (choice == null || index < 0 || index >= choice.choices.length || !choice.at.equals(cursor(ic))) {
+            clearStrip();
+            return;
+        }
+        holdStrip();
         pendingI = null;
         edits.clear();
         run.clear();
         Word word = index==choice.joinIndex ? choice.joined : choice.word;
         String selected = choice.choices[index];
         if (word.value().isEmpty()) {
-            if (!literal(ic, TextEdits.prefix(choice.at) + selected)) return;
+            if (!literal(ic, TextEdits.prefix(choice.at) + selected)) { clearStrip(); return; }
         } else if (!word.value().equals(selected)) {
             replace(ic, choice.at, word.from(), word.to(), selected, choice.stroke);
         }
@@ -519,7 +533,7 @@ final class Typing implements KeysView.Listener {
                         pendingI=after;
                 }
                 keys.setAutomatic(false);
-                clearStrip();
+                holdStrip();
                 selectionChanged();
             });
         } else commitKey(key,trace,point);
@@ -761,7 +775,7 @@ final class Typing implements KeysView.Listener {
     }
 
     private void edited() {
-        clearStrip();
+        holdStrip();
         refreshCaps();
         selectionChanged();
     }

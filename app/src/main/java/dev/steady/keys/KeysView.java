@@ -110,6 +110,7 @@ final class KeysView extends View {
     private int pointer = -1, slot = -1;
     private float col, strip, row;
     private String[] choices = {}, touchedChoices;
+    private boolean stale; // The choices belong to the text before the last edit.
     private String hint = "";
     private String action = "↵";
 
@@ -207,8 +208,17 @@ final class KeysView extends View {
     void show(String message, String... words) {
         if (log.armed) log.strip(words);
         choices = words;
+        stale = false;
         hint = message;
         invalidate();
+    }
+
+    /** Leaves outdated words on the strip until the next ones, out of reach and out of the log. False if there are none. */
+    boolean hold() {
+        if (choices.length == 0) return false;
+        if (log.armed) log.strip(new String[0]);
+        stale = true;
+        return true;
     }
 
     float columnPixels() { return col; }
@@ -299,7 +309,7 @@ final class KeysView extends View {
     private float stripEnd() { return getWidth() - (layoutButton || log.armed && !log.game ? 48*density : 0); }
 
     private int choiceAt(float x) {
-        if (searching || x < settingsWidth() || x >= stripEnd()) return -1;
+        if (searching || stale || x < settingsWidth() || x >= stripEnd()) return -1;
         int index = swapFirstTwo((int) (3 * (x-settingsWidth()) / (stripEnd()-settingsWidth())));
         return index < choices.length ? index : -1;
     }
@@ -692,7 +702,7 @@ final class KeysView extends View {
             if (trail.releasing()) trail.clear();
             pointer = id;
             downTime = e.getEventTime();
-            if (!searching && log.armed) log.start(board, upper(), downTime,choices);
+            if (!searching && log.armed) log.start(board, upper(), downTime,stale ? new String[0] : choices);
             if (y < strip) {
                 if (log.armed) log.point(x/col,(y-strip)/row,downTime);
                 touchedChoices = choices;
