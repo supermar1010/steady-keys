@@ -64,6 +64,10 @@ public final class EmojiCursorTest {
         check(TextEdits.wordStart("go 🐈 ")==3, "emoji and spaces");
         check(TextEdits.wordStart("one\ntwo")==4 && TextEdits.wordStart("one\n")==3, "line boundary");
         check(TextEdits.wordStart("   ")==0 && TextEdits.wordStart("")==0, "empty");
+        for (String left : List.of("", "github.", "github.com/", "https://", "a?q=", "two "))
+            check(TextEdits.webPrefix(new EditorContext(left,0,left.length(),left.length())).isEmpty(), "inside an address "+left);
+        check(TextEdits.webPrefix(new EditorContext("weather",0,7,7)).equals(" "), "search words");
+        check(TextEdits.webPrefix(new EditorContext("github.com",0,0,10)).isEmpty(), "selected address");
         for (int i=0; i<10; i++) {
             String key = Board.LETTERS.hit(i+.5f,.5f).value();
             String hint = Integer.toString((i+1)%10);

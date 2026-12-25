@@ -82,11 +82,11 @@ tap 520 1220
 sleep .5
 trace_were
 check_text "They were" 4
-# A URI still emits the literal first key when dragged.
+# An address bar takes swipes for searches. Nothing is capitalized.
 tap 500 1490
 sleep .5
 trace_were
-check_text "w" 5
+check_text "we're" 5
 # Revisit M-E-T after adding later words. Check the text before and after
 # explicitly choosing the new center candidate in the middle of a word.
 adb -e shell am start -W -S -n $STEADY_APP_ID.test/dev.steady.keys.test.EditorActivity --ez edits true

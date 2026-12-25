@@ -89,7 +89,8 @@ public final class SteadyIme extends InputMethodService {
         boolean secure = kind == TYPE_NULL || password ||
                 kind == TYPE_CLASS_NUMBER && variation == TYPE_NUMBER_VARIATION_PASSWORD;
         typing.start(layout, restrict(info), action, caption, secure, info.initialSelStart, info.initialSelEnd,
-                (info.imeOptions & IME_FLAG_NO_PERSONALIZED_LEARNING) == 0);
+                (info.imeOptions & IME_FLAG_NO_PERSONALIZED_LEARNING) == 0,
+                kind == TYPE_CLASS_TEXT && variation == TYPE_TEXT_VARIATION_URI);
     }
 
     // For its first frame the window can span the screen, with the keys at the top. Reporting

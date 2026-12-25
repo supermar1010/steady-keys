@@ -57,6 +57,7 @@ final class Typing implements KeysView.Listener {
     private Board automaticLayout;
     private String caption;
     private boolean restrictedDefault, secure;
+    private boolean webDefault, web; // An address bar: swipes and suggestions, but nothing changes by itself.
     private String idle = "";
 
     Typing(Context context, Supplier<InputConnection> connection, Runnable switchKeyboard, boolean practice) {
@@ -81,13 +82,15 @@ final class Typing implements KeysView.Listener {
     }
 
     void start(Board layout, boolean restricted, int action, String caption) {
-        start(layout, restricted, action, caption, false, -1, -1, true);
+        start(layout, restricted, action, caption, false, -1, -1, true, false);
     }
 
-    void start(Board layout, boolean restricted, int action, String caption, boolean secure, int start, int end, boolean allowReplay) {
+    void start(Board layout, boolean restricted, int action, String caption, boolean secure, int start, int end, boolean allowReplay,
+               boolean web) {
         this.allowReplay=allowReplay && !secure && !restricted;
         automaticLayout = layout;
         restrictedDefault = restricted;
+        webDefault = web;
         this.secure = secure;
         this.action = action;
         this.caption = caption;
@@ -96,7 +99,7 @@ final class Typing implements KeysView.Listener {
     }
 
     void startSentence(Runnable submit) {
-        start(Board.LETTERS,false,EditorInfo.IME_ACTION_NEXT,"Next",false,-1,-1,false);
+        start(Board.LETTERS,false,EditorInfo.IME_ACTION_NEXT,"Next",false,-1,-1,false,false);
         submitSentence=submit;
         keys.log.startSentence();
         keys.configure(Board.LETTERS,false,"Next",false);
@@ -116,7 +119,8 @@ final class Typing implements KeysView.Listener {
         finish();
         active = true;
         Board layout = override == null ? automaticLayout : override;
-        boolean restricted = secure || (override == null ? restrictedDefault : override != Board.LETTERS);
+        web = webDefault && override == null;
+        boolean restricted = secure || (override == null ? restrictedDefault && !web : override != Board.LETTERS);
         boolean button = restrictedDefault || override != null;
         privateField = restricted;
         if (!restricted) {
@@ -143,7 +147,7 @@ final class Typing implements KeysView.Listener {
     }
 
     private boolean capsEnabled() {
-        return !privateField && KeyboardSettings.sentenceCaps(keys.getContext());
+        return !privateField && !web && KeyboardSettings.sentenceCaps(keys.getContext());
     }
 
     private boolean sentenceStart(InputConnection ic) {
@@ -238,9 +242,12 @@ final class Typing implements KeysView.Listener {
         return privateField ? null : editingWindow(ic);
     }
 
-    private EditorContext editingWindow(InputConnection ic) {
+    // Browsers complete an address behind the caret, at any moment. That is not text to work with.
+    private EditorContext editingWindow(InputConnection ic) { return editingWindow(ic, web ? 0 : 128); }
+
+    private EditorContext editingWindow(InputConnection ic, int after) {
         if (secure || ic == null) return null;
-        SurroundingText text = ic.getSurroundingText(256, 128, 0);
+        SurroundingText text = ic.getSurroundingText(256, after, 0);
         if (text == null) return null;
         int a = Math.min(text.getSelectionStart(), text.getSelectionEnd());
         int b = Math.max(text.getSelectionStart(), text.getSelectionEnd());
@@ -409,7 +416,7 @@ final class Typing implements KeysView.Listener {
 
     private void insert(InputConnection ic, EditorContext at, List<Decoder.Choice> result, ShiftState.Mode mode, Swipe stroke) {
         boolean capitalize = capsEnabled() && ShiftState.sentenceStart(at == null ? "" : at.before(), true);
-        String prefix = TextEdits.prefix(at);
+        String prefix = prefix(at);
         String[] words = new String[result.size()];
         for (int i = 0; i < words.length; i++) {
             words[i] = ShiftState.applyWord(result.get(i).word(), mode, capitalize);
@@ -437,6 +444,8 @@ final class Typing implements KeysView.Listener {
         clearStrip();
     }
 
+    private String prefix(EditorContext at) { return web ? TextEdits.webPrefix(at) : TextEdits.prefix(at); }
+
     @Override public void choose(int index) {
         InputConnection ic = connection.get();
         keys.log.target(keys.actionRecord);
@@ -452,7 +461,7 @@ final class Typing implements KeysView.Listener {
         Word word = index==choice.joinIndex ? choice.joined : choice.word;
         String selected = choice.choices[index];
         if (word.value().isEmpty()) {
-            if (!literal(ic, TextEdits.prefix(choice.at) + selected)) { clearStrip(); return; }
+            if (!literal(ic, prefix(choice.at) + selected)) { clearStrip(); return; }
         } else if (!word.value().equals(selected)) {
             replace(ic, choice.at, word.from(), word.to(), selected, choice.stroke);
         }
@@ -529,7 +538,7 @@ final class Typing implements KeysView.Listener {
                 if (literal(ic,value) && !privateField) {
                     EditorContext after=cursor(ic);
                     run.tapped(before,after,value,point);
-                    if (mode==ShiftState.Mode.AUTO && value.equals("i") && after!=null && after.isolatedI() && !german(before))
+                    if (mode==ShiftState.Mode.AUTO && value.equals("i") && after!=null && after.isolatedI() && !web && !german(before))
                         pendingI=after;
                 }
                 keys.setAutomatic(false);
@@ -561,7 +570,7 @@ final class Typing implements KeysView.Listener {
             run.clear();
             edits.clear();
             clearStrip();
-            EditorContext before=editingWindow(ic);
+            EditorContext before=editingWindow(ic,128);
             motion.move(ic,before,direction,count);
             if (trace!=null && before!=null && before.offset()>=0) {
                 EditorContext after=cursor(ic);

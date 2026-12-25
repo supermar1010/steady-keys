@@ -20,6 +20,11 @@ public final class TextEdits {
         return Character.isWhitespace(last) || "([{\"/-".indexOf(last) >= 0 ? "" : " ";
     }
 
+    /** An address field also takes searches. Words get a space between them, the parts of an address don't. */
+    public static String webPrefix(EditorContext at) {
+        return at != null && at.start() > 0 && Character.isLetterOrDigit(at.text().charAt(at.start()-1)) ? prefix(at) : "";
+    }
+
     public record Range(int from, int to) {}
 
     /** One pending action per editor. Never apply it after a caret or content change. */
