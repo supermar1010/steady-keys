@@ -18,6 +18,8 @@ import dev.steady.keys.core.ShiftState;
 import dev.steady.keys.core.Spelling;
 import dev.steady.keys.core.CorrectionFeedback;
 import dev.steady.keys.core.Outcomes;
+import dev.steady.keys.core.Rewrites;
+import dev.steady.keys.core.Vocabulary;
 import dev.steady.keys.core.Decoder;
 import dev.steady.keys.core.SwipeProfile;
 import dev.steady.keys.core.Swipe;
@@ -28,9 +30,11 @@ import java.util.function.Supplier;
 
 /** Owns one editor session. Only the main thread reads or writes the editor. */
 final class Typing implements KeysView.Listener {
-    private record Offer(EditorContext at, Word word, Swipe stroke, String[] choices, Word joined, int joinIndex) {
+    /** {@code addIndex} is the choice that adds a word to My words. */
+    private record Offer(EditorContext at, Word word, Swipe stroke, String[] choices, Word joined, int joinIndex,
+                         String add, int addIndex) {
         Offer(EditorContext at, Word word, Swipe stroke, String[] choices) {
-            this(at,word,stroke,choices,null,-1);
+            this(at,word,stroke,choices,null,-1,null,-1);
         }
     }
     private final SwipeHistory history = new SwipeHistory();
@@ -53,7 +57,11 @@ final class Typing implements KeysView.Listener {
     private EditorContext pendingI, confirmed;
     private final TapRun run = new TapRun();
     private final TypingProfile learning;
+    private final WordLog words;
     private final Outcomes outcomes;
+    private final Rewrites rewrites = new Rewrites();
+    private String addable; // A word near the caret to offer for My words.
+    private boolean counted; // Whether showing that offer has been counted.
     private boolean allowReplay;
     // Whether this editor allows what is typed in it to teach anything. False for passwords, email
     // and web addresses, and for a field that asks for no personalized learning.
@@ -72,7 +80,8 @@ final class Typing implements KeysView.Listener {
         this.practice = practice;
         crossing = new CrossingFile(context);
         learning = TypingProfile.of(context);
-        outcomes = new Outcomes(learning);
+        words = WordLog.of(context);
+        outcomes = new Outcomes(learning, words);
         keys = new KeysView(context, this, practice);
         AssetManager assets = context.getAssets();
         worker.execute(() -> {
@@ -192,6 +201,39 @@ final class Typing implements KeysView.Listener {
     private void settle(EditorContext at, boolean deletes) {
         outcomes.next(at, deletes);
         learning.flush();
+        words.flush();
+    }
+
+    /** Remembers which word is about to go, in case another takes its place. */
+    private void deleting(EditorContext at) {
+        if (personalized && words.enabled()) rewrites.deleting(at, edits.active(), w -> history.get(at, w) != null);
+    }
+
+    /** Call with the caret right behind a new word. */
+    private void replaced(EditorContext at) {
+        Rewrites.Rewrite r = rewrites.finished(at);
+        if (r == null) return;
+        words.fixed(r.swiped() ? Vocabulary.How.SWIPE_RETYPED : Vocabulary.How.RETYPED, r.got(), r.wanted());
+        words.flush();
+    }
+
+    /** Picking what Space would have applied anyway is no mistake. */
+    private void picked(Offer choice, Word word, String selected, TapRun.Touches points) {
+        int level = KeyboardSettings.correction(keys.getContext());
+        CorrectionFeedback feedback = learning.feedback();
+        worker.execute(() -> {
+            var space = TapRun.decide(decoder, choice.at, choice.word, choice.joined, level, points, true, feedback);
+            if (space.word() == word && selected.equalsIgnoreCase(space.candidate())) return;
+            main.post(() -> {
+                words.fixed(Vocabulary.How.PICKED, word.value(), selected);
+                words.flush();
+            });
+        });
+    }
+
+    private void offerToAdd(String word) {
+        addable = word;
+        counted = false;
     }
 
     void refreshWords() {
@@ -223,7 +265,10 @@ final class Typing implements KeysView.Listener {
         confirmed = null;
         motion.finish();
         outcomes.clear();
+        rewrites.clear();
+        addable = null;
         learning.flush();
+        words.flush();
         keys.log.stop();
         keys.log.allowed=false;
         run.clear();
@@ -324,6 +369,8 @@ final class Typing implements KeysView.Listener {
         String left = at.text().substring(0, word.from());
         boolean sentence = capsEnabled() && ShiftState.sentenceStart(left, true);
         String right = at.text().substring(word.to());
+        if (addable != null && !Vocabulary.near(at, addable)) addable = null;
+        String add = words.enabled() ? addable : null;
         int request = revision;
         worker.execute(() -> {
             if (request != revision) return;
@@ -356,13 +403,22 @@ final class Typing implements KeysView.Listener {
                 }
                 found=slots.stream().limit(3).toArray(String[]::new);
             }
-            String[] alternatives=distinct(found);
-            int merge=joinIndex;
+            List<String> shown=new ArrayList<>(Arrays.asList(distinct(found)));
+            int merge=joinIndex, extra=add!=null && joinIndex<2 && decoder.unknown(add) ? Math.min(2,shown.size()) : -1;
+            if (extra>=0) {
+                if (shown.size()>2) shown.remove(2);
+                shown.add("+ "+add);
+            }
+            String[] alternatives=shown.toArray(new String[0]);
             main.post(() -> {
                 if (request != revision) return;
                 if (alternatives.length == 0 || connection.get() != ic || !at.equals(cursor(ic))) clearStrip();
                 else {
-                    offer = new Offer(at, word, saved, alternatives,pair,merge);
+                    offer = new Offer(at, word, saved, alternatives,pair,merge,add,extra);
+                    if (extra>=0 && !counted) {
+                        words.offered(add);
+                        counted=true;
+                    }
                     keys.show("", alternatives);
                 }
             });
@@ -442,28 +498,29 @@ final class Typing implements KeysView.Listener {
     private void insert(InputConnection ic, EditorContext at, List<Decoder.Choice> result, ShiftState.Mode mode, Swipe stroke) {
         boolean capitalize = capsEnabled() && ShiftState.sentenceStart(at == null ? "" : at.before(), true);
         String prefix = prefix(at);
-        String[] words = new String[result.size()];
-        for (int i = 0; i < words.length; i++) {
-            words[i] = ShiftState.applyWord(result.get(i).word(), mode, capitalize);
+        String[] choices = new String[result.size()];
+        for (int i = 0; i < choices.length; i++) {
+            choices[i] = ShiftState.applyWord(result.get(i).word(), mode, capitalize);
         }
-        words = distinct(words);
+        choices = distinct(choices);
         settle(at,false);
         // The successful swipe supplies its own word boundary. Undo still
         // removes only that swipe and its space.
         if (!prefix.isEmpty()) finishPronoun(ic, at);
         else pendingI = null;
-        if (ic.commitText(prefix + words[0], 1)) {
+        if (ic.commitText(prefix + choices[0], 1)) {
             keys.setAutomatic(false);
-            keys.log.edit(0,0,prefix+words[0]);
-            if (at != null) history.edit(at.absolute(at.start()), at.absolute(at.end()), prefix.length()+words[0].length());
+            keys.log.edit(0,0,prefix+choices[0]);
+            if (at != null) history.edit(at.absolute(at.start()), at.absolute(at.end()), prefix.length()+choices[0].length());
             EditorContext after = cursor(ic);
-            edits.swiped(after, prefix + words[0], "");
+            edits.swiped(after, prefix + choices[0], "");
             if (edits.active()) {
-                int from = after.start() - words[0].length();
-                Word word = new Word(from, after.start(), words[0]);
-                history.remember(after.absolute(from), words[0], stroke);
-                offer = new Offer(after, word, stroke, words);
-                keys.show("", words);
+                int from = after.start() - choices[0].length();
+                Word word = new Word(from, after.start(), choices[0]);
+                history.remember(after.absolute(from), choices[0], stroke);
+                offer = new Offer(after, word, stroke, choices);
+                replaced(after);
+                keys.show("", choices);
                 return;
             }
         }
@@ -480,21 +537,39 @@ final class Typing implements KeysView.Listener {
             clearStrip();
             return;
         }
+        if (index == choice.addIndex) {
+            boolean added = MyWords.add(keys.getContext(), choice.add);
+            if (added) words.added(choice.add);
+            addable = null;
+            refreshWords();
+            clearStrip();
+            keys.show(added ? "Added " + choice.add + " to My words" : "My words is full");
+            return;
+        }
         holdStrip();
         settle(choice.at,false);
         pendingI = null;
         edits.clear();
+        var points = run.touches(choice.word, choice.joined);
         run.clear();
         Word word = index==choice.joinIndex ? choice.joined : choice.word;
         String selected = choice.choices[index];
         if (word.value().isEmpty()) {
             if (!literal(ic, prefix(choice.at) + selected)) { clearStrip(); return; }
         } else if (!word.value().equals(selected)) {
+            rewrites.picking(choice.at, word);
+            if (personalized && words.enabled()) {
+                if (choice.stroke != null) {
+                    words.fixed(Vocabulary.How.SWIPE_PICKED, word.value(), selected);
+                    words.flush();
+                } else if (!Vocabulary.completes(word.value(), selected)) picked(choice, word, selected, points);
+            }
             replace(ic, choice.at, word.from(), word.to(), selected, choice.stroke);
         }
         EditorContext after = cursor(ic);
         if (after != null && after.before().endsWith(selected)) {
             confirmed = after;
+            replaced(after);
             // The word is finished, so the next letter starts another one.
             edits.prediction(after);
         }
@@ -702,6 +777,10 @@ final class Typing implements KeysView.Listener {
             if (range != null && words > 0 && range.shown(located(ic), words)) {
                 keys.log.target(e.trace);
                 settle(null,true);
+                if (words == 1) {
+                    EditorContext all = located(ic);
+                    if (all != null) deleting(new EditorContext(all.text(), all.offset(), all.end(), all.end()));
+                } else rewrites.deletingMore();
                 pendingI = confirmed = null;
                 run.clear();
                 edits.clear();
@@ -763,6 +842,7 @@ final class Typing implements KeysView.Listener {
                     if (trace!=null) trace.label="Undo correction";
                     run.undone(cursor(ic));
                     outcomes.undone();
+                    if (personalized) offerToAdd(undo.value());
                     edited();
                     return;
                 }
@@ -777,6 +857,8 @@ final class Typing implements KeysView.Listener {
                 edited();
                 return;
             }
+            if (deleted || Board.DELETE_WORD.equals(key)) deleting(at!=null ? at : cursor(ic));
+            else if (Board.ENTER.equals(key) && rewrites.waiting()) replaced(at!=null ? at : cursor(ic));
             if (outcomes.waiting()) settle(at!=null ? at : cursor(ic),deleted || Board.DELETE_WORD.equals(key));
             if (pendingI!=null) {
                 if (Board.ENTER.equals(key) || EditorContext.endsPronoun(key.codePointAt(0)))
@@ -802,7 +884,9 @@ final class Typing implements KeysView.Listener {
                             !ic.performEditorAction(action)) literal(ic,"\n");
                 }
                 default -> {
-                    if (literal(ic,key) && part && !privateField) {
+                    boolean typed=literal(ic,key);
+                    if (typed && separator && rewrites.waiting()) replaced(cursor(ic));
+                    if (typed && part && !privateField) {
                         EditorContext after=cursor(ic);
                         if (key.equals(".") && at!=null && (at.equals(confirmed) ||
                                 offer!=null && offer.stroke!=null && at.equals(offer.at)) &&
@@ -834,6 +918,7 @@ final class Typing implements KeysView.Listener {
             var decision=TapRun.decide(decoder,at,tail,pair,level,points,separator.equals(" "),feedback);
             Word word=decision.word();
             String candidate=decision.candidate();
+            boolean unknown=candidate==null && decoder!=null && word!=null && decoder.unknown(word.value());
             main.post(() -> {
                 if (token!=generation) return;
                 if (ic==connection.get() && at.equals(cursor(ic))) {
@@ -850,10 +935,16 @@ final class Typing implements KeysView.Listener {
                     } else {
                         literal(ic,separator);
                         // Nothing was changed, so the keys that were pressed are the keys that were meant.
-                        if (word!=null && personalized) outcomes.finished(null,word.value(),word.value(),touched,cursor(ic));
+                        if (unknown && personalized) {
+                            boolean first=ShiftState.sentenceStart(at.text().substring(0,word.from()),true);
+                            outcomes.unknown(word.value(),touched,first,cursor(ic));
+                            String due=words.due(word.value());
+                            if (due!=null) offerToAdd(due);
+                        } else if (word!=null && personalized) outcomes.finished(null,word.value(),word.value(),touched,cursor(ic));
                         if (separator.equals(".") || separator.equals(" ")) run.tapped(at,cursor(ic),separator,point);
                         else run.clear();
                     }
+                    if (rewrites.waiting()) replaced(cursor(ic));
                 } else run.clear();
                 edited();
                 drain();

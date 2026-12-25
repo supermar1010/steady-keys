@@ -9,6 +9,9 @@
         <Preference android:key="words" android:persistent="false" android:title="@string/settings_words" />
         <SwitchPreference android:key="learn_typing" android:defaultValue="true"
             android:title="@string/learn_typing" android:summary="@string/learn_summary" />
+        <SwitchPreference android:key="remember_words" android:defaultValue="true"
+            android:title="@string/remember_words" android:summary="@string/remember_words_detail" />
+        <Preference android:key="fixes" android:persistent="false" android:title="@string/settings_fixes" />
         <Preference android:key="forget" android:persistent="false"
             android:title="@string/learn_forget_title" />
         <Preference android:key="tips" android:persistent="false" android:title="@string/settings_tips"

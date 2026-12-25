@@ -207,6 +207,9 @@ public final class Decoder {
         }
     }
 
+    /** Whether this could be worth adding to the personal words. */
+    public boolean unknown(String word) { return validWord(word.replace('’','\'')) && taps.unknown(word); }
+
     public void setTapProfile(TapProfile profile) { taps.profile=Objects.requireNonNull(profile); }
 
     public TapResult rankTaps(String typed, String left) {

@@ -8,11 +8,22 @@ import android.widget.*;
 import dev.steady.keys.core.Decoder;
 import java.util.*;
 
-/** The only persistent input. Editing and saving this list is always explicit. */
+/** Editing this list and adding to it is always explicit. */
 final class MyWords {
+    private static final int LIMIT = 500;
+
     static Set<String> read(Context context) {
         return new TreeSet<>(context.getSharedPreferences("dictionary", Context.MODE_PRIVATE)
                 .getStringSet("words", Set.of()));
+    }
+
+    /** False if the list is full. */
+    static boolean add(Context context, String word) {
+        Set<String> words = read(context);
+        words.add(word.replace('’', '\''));
+        if (words.size() > LIMIT) return false;
+        context.getSharedPreferences("dictionary", Context.MODE_PRIVATE).edit().putStringSet("words", words).apply();
+        return true;
     }
 
     static void edit(Activity activity, Runnable saved) {
@@ -49,7 +60,7 @@ final class MyWords {
                 // The keyboard capitalizes the start of a sentence. Any other capital belongs to the word.
                 words.add(word);
             }
-            if (words.size() > 500) {
+            if (words.size() > LIMIT) {
                 input.setError("Save up to 500 words.");
                 return;
             }

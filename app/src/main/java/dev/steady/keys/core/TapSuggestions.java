@@ -95,6 +95,17 @@ final class TapSuggestions {
         }
         return german() && valid(s);
     }
+    /** Whether no language has this word, so it is a name, slang or a mistake. Doesn't depend on the context. */
+    boolean unknown(String word) {
+        String key=word.toLowerCase(Locale.ROOT).replace('’','\'');
+        if (key.length()<3 || CHAT.contains(key) || !Spelling.relaxed(key).equals(key)) return false;
+        for (Language l:languages.all()) {
+            int at=l.find(key);
+            if (at>=0 && (l.known(at) || l.bare(at))) return false;
+        }
+        return languages.german==null || !languages.german.obscure(key) &&
+                !languages.german.obscure(Spelling.capitalize(key)) && !languages.german.compound(key);
+    }
     private boolean plausible(String s) {
         boolean found=false;
         for (Language l:languages.all()) {

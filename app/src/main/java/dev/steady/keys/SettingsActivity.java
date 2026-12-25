@@ -43,6 +43,7 @@ public final class SettingsActivity extends Activity {
             tap("setup", () -> KeyboardSetup.open(getActivity()));
             tap("words", () -> MyWords.edit(getActivity(), this::refresh));
             tap("forget", this::forget);
+            tap("fixes", this::fixes);
             tap("tips", () -> message(R.string.settings_tips, getString(R.string.tips)));
             tap("licenses", () -> message(R.string.settings_licenses, licenses()));
             tap("practice", () -> startActivity(new Intent(getActivity(), PracticeActivity.class)));
@@ -102,7 +103,13 @@ public final class SettingsActivity extends Activity {
             TypingProfile learned = TypingProfile.of(context);
             int taps = learned.tapCount(), corrections = learned.correctionCount();
             Preference forget = findPreference("forget");
-            forget.setEnabled(taps > 0 || corrections > 0);
+            WordLog log = WordLog.of(context);
+            int fixes = log.fixes().size();
+            ((SwitchPreference) findPreference("remember_words")).setChecked(KeyboardSettings.rememberWords(context));
+            findPreference("fixes").setEnabled(fixes > 0);
+            findPreference("fixes").setSummary(fixes == 0 ? getString(R.string.fixes_none) :
+                    getResources().getQuantityString(R.plurals.fixes_saved, fixes, fixes));
+            forget.setEnabled(taps > 0 || corrections > 0 || fixes > 0 || log.waiting() > 0);
             forget.setSummary(taps == 0 && corrections == 0 ? getString(R.string.learn_none) :
                     getString(R.string.learn_detail,
                             getResources().getQuantityString(R.plurals.learn_taps, taps, taps),
@@ -117,9 +124,39 @@ public final class SettingsActivity extends Activity {
                     .setNegativeButton(android.R.string.cancel, null)
                     .setPositiveButton(R.string.learn_forgotten, (d, which) -> {
                         TypingProfile.of(getActivity()).forget();
+                        WordLog.of(getActivity()).forget();
                         refresh();
                     })
                     .show();
+        }
+
+        private void fixes() {
+            String[] how = getResources().getStringArray(R.array.fixes_how);
+            String list = WordLog.of(getActivity()).fixes().stream().map(f -> f.got() + " → " +
+                    (f.wanted().isEmpty() ? "…" : f.wanted()) + "\n" + how[f.how().ordinal()] +
+                    (f.count() > 1 ? "  ·  " + f.count() + "×" : "")).collect(Collectors.joining("\n\n"));
+            new AlertDialog.Builder(getActivity()).setTitle(R.string.settings_fixes).setMessage(list)
+                    .setNeutralButton(R.string.fixes_export, (d, which) ->
+                            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                                    .addCategory(Intent.CATEGORY_OPENABLE).setType("text/tab-separated-values")
+                                    .putExtra(Intent.EXTRA_TITLE, "steady-fixes.tsv"), 1))
+                    .setPositiveButton(android.R.string.ok, null).show();
+        }
+
+        @Override public void onActivityResult(int code, int result, Intent data) {
+            super.onActivityResult(code, result, data);
+            if (code != 1 || result != RESULT_OK || data == null || data.getData() == null) return;
+            Context app = getActivity().getApplicationContext();
+            byte[] copy = WordLog.of(app).export().getBytes(StandardCharsets.UTF_8);
+            CrossingFile.IO.execute(() -> {
+                int message = R.string.fixes_saved_copy;
+                try (OutputStream out = app.getContentResolver().openOutputStream(data.getData())) {
+                    if (out == null) throw new IOException();
+                    out.write(copy);
+                } catch (IOException | RuntimeException e) { message = R.string.fixes_failed; }
+                int shown = message;
+                app.getMainExecutor().execute(() -> android.widget.Toast.makeText(app, shown, android.widget.Toast.LENGTH_LONG).show());
+            });
         }
 
         private void tap(String key, Runnable action) {

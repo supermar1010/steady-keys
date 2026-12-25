@@ -20,6 +20,10 @@ final class KeyboardSettings {
     static void learning(Context context, boolean enabled) {
         prefs(context).edit().putBoolean("learn_typing", enabled).apply();
     }
+    /** Whether words that the keyboard got wrong or doesn't know are kept, to list and to offer them. */
+    static boolean rememberWords(Context context) {
+        return prefs(context).getBoolean("remember_words", true);
+    }
     static boolean sentenceCaps(Context context) {
         return prefs(context).getBoolean("sentence_caps", true);
     }

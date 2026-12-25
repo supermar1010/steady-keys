@@ -152,6 +152,8 @@ public final class CorrectionFeedbackTest {
         var o=new Outcomes(new Outcomes.Learner() {
             public void corrected(Kind kind,boolean stood) { log.append(stood ? "+" : "-").append(kind); }
             public void typed(String target,String keys,Board.Point[] points) { log.append("=").append(target); }
+            public void rejected(String result,String keys,boolean kept) { log.append("!").append(result).append(kept ? ">"+keys : ""); }
+            public void unknown(String word,boolean first) { log.append("?").append(word); }
         });
         java.util.function.BiConsumer<String,Runnable> expect=(want,steps) -> {
             log.setLength(0);
@@ -167,8 +169,10 @@ public final class CorrectionFeedbackTest {
         expect.accept("",() -> { fixed.run(); o.next(caret("the "),true); });
         expect.accept("",() -> { fixed.run(); o.next(new EditorContext("the ",0,1,1),false); });
         expect.accept("",() -> { fixed.run(); o.next(null,false); });
-        expect.accept("-TRANSPOSITION",() -> { fixed.run(); o.undone(); o.next(caret("teh"),false); });
-        expect.accept("-TRANSPOSITION",() -> { fixed.run(); o.undone(); o.next(caret("teh"),true); });
+        expect.accept("-TRANSPOSITION!the>teh",() -> { fixed.run(); o.undone(); o.next(caret("teh"),false); });
+        expect.accept("-TRANSPOSITION!the",() -> { fixed.run(); o.undone(); o.next(caret("teh"),true); });
+        expect.accept("=kiez?kiez",() -> { o.unknown("kiez",null,false,caret("kiez ")); o.next(caret("kiez "),false); });
+        expect.accept("",() -> { o.unknown("kiez",null,false,caret("kiez ")); o.next(caret("kiez "),true); });
         expect.accept("+TRANSPOSITION",() -> { fixed.run(); o.undone(); o.reapplied(); });
         expect.accept("=cat",() -> { o.finished(null,"cat","cat",null,caret("cat ")); o.next(caret("cat "),false); });
         expect.accept("",() -> { fixed.run(); o.clear(); o.next(caret("the "),false); });

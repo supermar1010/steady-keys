@@ -23,7 +23,7 @@ I used these two gesture capturing methods to build up a library of many common 
 - **Easy to overrule.** Press backspace right after a correction to get back exactly what you typed. It takes the hint: a kind of fix you keep undoing has to make a clearer case before it applies again.
 - **Fits your thumbs.** Where you actually touch each key shapes how your taps are read, without any key moving or changing size.
 - **Keys that stay put.** Tap targets never move or resize behind your back.
-- **Private.** The app requests no permissions and has no internet access. What you type is never sent anywhere. Learning from your typing keeps counts and averages only — where each key gets touched, and which kinds of fix you undo — never a word or a key sequence, and never in a password, email or address field. Turn it off or clear it under **Learn from my typing**. Nothing else is saved unless you add it to **My words** or record it with the developer tools.
+- **Private.** The app requests no permissions and has no internet access. What you type is never sent anywhere. Learning from your typing keeps counts and averages: where each key gets touched, and which kinds of fix you undo. **Remember words** also keeps single words, the ones you had to fix and the ones the keyboard doesn’t know, never the sentence around them. Neither learns in a password, email or address field. Each has its own switch, and **Forget what I’ve typed** clears both. Nothing else is saved unless you add it to **My words** or record it with the developer tools.
 
 This is experimental software. It knows German and English on a QWERTZ layout, and it isn’t ready for screen readers. It needs Android 12 or newer.
 
@@ -39,7 +39,9 @@ Open them from the app icon, from Android’s keyboard list, or from the gear ab
 
 **Autocorrection** has four levels. *Careful* only fixes clear typos. *Balanced* is the default. *Bold* suits fast typing, and changes more names and slang along the way. *Off* still shows suggestions above the keys. Add names and unusual words to **My words** to protect them at every level, with the capitals they need.
 
-**Learn from my typing** lets the keyboard adjust to where you touch each key and ease off the kinds of correction you keep undoing. It stores counts and averages on this device, nothing you typed. **Forget what I’ve typed** clears them.
+**Learn from my typing** lets the keyboard adjust to where you touch each key and ease off the kinds of correction you keep undoing. It stores counts and averages on this device, no words.
+
+**Remember words** offers new words for **My words**: tap **+ word** above the keys after you undo a correction, or once you have used an unknown word on three different days. It also fills **What I had to fix**, a list of the words you corrected yourself, which you can read and save as a file. Both stay on this device. **Forget what I’ve typed** clears everything learned and remembered.
 
 **Developer tools** turns on the practice screen and typing games used to measure the keyboard.
 
