@@ -106,6 +106,7 @@ final class KeysView extends View {
     private Board board = LETTERS, primary = LETTERS;
     private boolean automatic, gliding, announced, repeated, allowSwipe;
     private boolean finishing; // The symbol page closes at the next space.
+    private boolean number; // The last key on the symbol page was a digit.
     private Key pressed;
     private int pointer = -1, slot = -1;
     private float col, strip, row;
@@ -161,7 +162,7 @@ final class KeysView extends View {
     void configure(Board layout, boolean enableSwipe, String enter, boolean layoutButton) {
         this.layoutButton = layoutButton;
         cancel();
-        searching = finishing = false;
+        searching = finishing = number = false;
         primary = layout == SYMBOLS ? LETTERS : layout;
         showBoard(layout);
         requestLayout(); // A password has one more row.
@@ -594,7 +595,7 @@ final class KeysView extends View {
             listener.swipe(stroke.finish(), letterMode);
         } else if (MODE.equals(value)) {
             showBoard(board == primary ? SYMBOLS : primary);
-            finishing = false;
+            finishing = number = false;
             shift.clear();
         } else if (MORE.equals(value)) showBoard(board == SYMBOLS ? EXTRA : SYMBOLS);
         else if (PAD.equals(value)) showBoard(NUMBERS);
@@ -611,17 +612,23 @@ final class KeysView extends View {
         listener.tap(value, mode, point);
         // Keep numeric separators, code, passwords and special layouts on their page.
         if (!allowSwipe && !log.game || searching || board == primary) return;
-        // A letter usually follows a quote or an apostrophe. Other marks can repeat, as in "?!",
-        // or lead to digits, as in 9:30, so they wait for the space.
-        if (board == SYMBOLS && ("'".equals(value) || "\"".equals(value))) showLetters();
-        else if (value.length() == 1 && "!?:;".contains(value)) finishing = true;
-        else if (value.length() == 1 && Character.isDigit(value.charAt(0))) finishing = false;
-        else if (finishing && (" ".equals(value) || ENTER.equals(value))) showLetters();
+        if (" ".equals(value) || ENTER.equals(value)) {
+            if (finishing) showLetters();
+            number = false;
+        } else if (value.length() == 1 && Character.isDigit(value.charAt(0))) {
+            number = true;
+            finishing = false;
+        } else if (value.length() == 1 && board != NUMBERS) {
+            // Letters usually follow a mark. Inside a number, as in 9:30, wait for the next digit or the space.
+            if (!number || !joinsDigits(value)) showLetters();
+            else finishing = true;
+            number = false;
+        }
     }
 
     private void showLetters() {
         showBoard(primary);
-        finishing = false;
+        finishing = number = false;
     }
 
     // Capture batched historical events and repeated coordinates before normal filtering.

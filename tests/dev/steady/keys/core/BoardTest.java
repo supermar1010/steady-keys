@@ -81,6 +81,11 @@ public final class BoardTest {
         check(Board.PASSWORD.hit(.5f, .5f).value().equals("1") && Board.PASSWORD.hit(9.5f, 4.5f).value().equals(Board.ENTER), "hits");
     }
 
+    private static void marks() {
+        for (String mark : List.of(".", ",", ":", "-", "/")) check(Board.joinsDigits(mark), "number " + mark);
+        for (String mark : List.of("!", "?", ";", "'", "€", "%", "@", "(", "5", " ", "", Board.ENTER)) check(!Board.joinsDigits(mark), "no number " + mark);
+    }
+
     private static void reachable() {
         StringBuilder all = new StringBuilder();
         for (Board board : List.of(Board.SYMBOLS, Board.EXTRA))
@@ -109,6 +114,7 @@ public final class BoardTest {
         layout();
         letters();
         password();
+        marks();
         reachable();
         layers();
         System.out.println("Symbol pages, number pad, password digits, reachability and replay layers passed.");

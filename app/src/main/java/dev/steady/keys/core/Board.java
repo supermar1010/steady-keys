@@ -53,6 +53,9 @@ public final class Board {
         return digit < 0 ? key : "!@#$%^&*()".substring(digit, digit + 1);
     }
 
+    /** Marks that can sit between two digits, as in 9:30, 3,50 or 24/7. */
+    public static boolean joinsDigits(String mark) { return mark.length() == 1 && ".,:-+*/=×÷".contains(mark); }
+
     public final List<Key> keys;
     public final int rows;
     private final Point[] centers = new Point[26];

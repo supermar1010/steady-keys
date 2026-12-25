@@ -140,18 +140,18 @@ public final class ShiftTest extends Instrumentation {
             tap(1152,2840); tap(780,2840); tap(144,2434);
             expect("a. a");
             clear();
-            // Symbols remain active for numbers, decimal separators and code.
+            // Symbols remain active for numbers and the marks inside them. Any other mark brings the letters back.
             tap(108,2840);
             tap(72,2228); tap(216,2228); tap(1152,2840); tap(360,2228);
-            tap(288,2840); tap(504,2228); tap(72,2434); tap(648,2228);
+            tap(288,2840); tap(504,2228); tap(72,2434); tap(108,2840); tap(648,2228);
             tap(576,2640); tap(792,2228);
             expect("12.3,4@5'z");
             clear();
-            // Marks can repeat. The space brings the letters back.
-            tap(108,2840); tap(1008,2640); tap(1008,2640); tap(1152,2640); tap(780,2840); tap(72,2228);
+            // Every mark closes the page.
+            tap(108,2840); tap(1008,2640); tap(108,2840); tap(1008,2640); tap(108,2840); tap(1152,2640); tap(780,2840); tap(72,2228);
             expect("!!? q");
             clear();
-            // So does Return.
+            // Return works from the letters.
             tap(108,2840); tap(720,2640); tap(1330,2840); tap(216,2228);
             expect(":\nw");
             clear();
@@ -161,8 +161,8 @@ public final class ShiftTest extends Instrumentation {
             tap(108,2840); tap(72,2228);
             expect("9:30 1q");
             clear();
-            // Going back to letters by hand forgets the mark.
-            tap(108,2840); tap(864,2640); tap(108,2840); tap(360,2228); tap(108,2840); tap(780,2840); tap(504,2228);
+            // A space alone keeps the symbols.
+            tap(108,2840); tap(864,2640); tap(360,2228); tap(108,2840); tap(780,2840); tap(504,2228);
             expect(";e 4");
             tap(108,2840); tap(108,2840); tap(432,2640); tap(648,2228);
             expect(";e 4\"t");
@@ -176,19 +176,19 @@ public final class ShiftTest extends Instrumentation {
             expect("the dogs.");
             clear();
             // The mark still corrects the word before it.
-            type("teh"); tap(108,2840); tap(1008,2640); tap(1008,2640); tap(780,2840); tap(72,2228);
+            type("teh"); tap(108,2840); tap(1008,2640); tap(108,2840); tap(1008,2640); tap(780,2840); tap(72,2228);
             expect("the!! q");
             clear();
             tap(108,2840); tap(108,2640);
             touch(ACTION_DOWN,576,2640); SystemClock.sleep(430); touch(ACTION_UP,576,2640);
+            tap(108,2840); tap(108,2640);
             touch(ACTION_DOWN,720,2640); SystemClock.sleep(430); touch(ACTION_UP,720,2640);
             expect("←→");
-            tap(108,2840);
             clear();
             // The number pad stays open for digits and leads back to the symbols and the letters.
             tap(108,2840); tap(432,2840);
             tap(432,2228); tap(720,2840); tap(144,2640); tap(1008,2434); tap(1296,2434); tap(432,2434);
-            tap(432,2840); tap(360,2434); tap(432,2840); tap(144,2840); tap(72,2228);
+            tap(432,2840); tap(360,2434); tap(72,2228);
             expect("10,6 4€q");
             clear();
             // A tapped correction and the first backspace are a reversible pair.
