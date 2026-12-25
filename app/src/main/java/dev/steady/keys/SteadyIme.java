@@ -63,12 +63,14 @@ public final class SteadyIme extends InputMethodService {
         super.onStartInputView(info, restarting);
         int type = info.inputType;
         int variation = type & TYPE_MASK_VARIATION;
+        boolean password = (type & TYPE_MASK_CLASS) == TYPE_CLASS_TEXT && (variation == TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || variation == TYPE_TEXT_VARIATION_WEB_PASSWORD);
         Board layout = switch (type & TYPE_MASK_CLASS) {
             case TYPE_CLASS_NUMBER -> Board.number((type & TYPE_NUMBER_FLAG_SIGNED) != 0,
                     (type & TYPE_NUMBER_FLAG_DECIMAL) != 0);
             case TYPE_CLASS_PHONE -> Board.PHONE;
             case TYPE_CLASS_DATETIME -> Board.SYMBOLS;
-            case TYPE_CLASS_TEXT -> variation == TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+            case TYPE_CLASS_TEXT -> password ? Board.PASSWORD : variation == TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
                     variation == TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ? Board.EMAIL : Board.LETTERS;
             default -> Board.LETTERS;
         };
@@ -84,10 +86,8 @@ public final class SteadyIme extends InputMethodService {
             default -> "↵";
         };
         int kind = type & TYPE_MASK_CLASS;
-        boolean secure = kind == TYPE_NULL ||
-                kind == TYPE_CLASS_NUMBER && variation == TYPE_NUMBER_VARIATION_PASSWORD ||
-                kind == TYPE_CLASS_TEXT && (variation == TYPE_TEXT_VARIATION_PASSWORD ||
-                        variation == TYPE_TEXT_VARIATION_VISIBLE_PASSWORD || variation == TYPE_TEXT_VARIATION_WEB_PASSWORD);
+        boolean secure = kind == TYPE_NULL || password ||
+                kind == TYPE_CLASS_NUMBER && variation == TYPE_NUMBER_VARIATION_PASSWORD;
         typing.start(layout, restrict(info), action, caption, secure, info.initialSelStart, info.initialSelEnd,
                 (info.imeOptions & IME_FLAG_NO_PERSONALIZED_LEARNING) == 0);
     }

@@ -11,7 +11,7 @@ public final class BoardTest {
     /** The keys of each row from left to right, after checking that none overlap. */
     private static List<String> rows(Board board, boolean full) {
         List<String> rows = new ArrayList<>();
-        for (int row = 0; row < 4; row++) {
+        for (int row = 0; row < board.rows; row++) {
             int r = row;
             float edge = 0;
             List<String> values = new ArrayList<>();
@@ -66,6 +66,21 @@ public final class BoardTest {
         check(Board.center('ü').equals(Board.center('u')) && Board.center('ß').equals(Board.center('s')), "one key each");
     }
 
+    private static void password() {
+        List<String> rows = rows(Board.PASSWORD, false);
+        check(rows.equals(List.of("1 2 3 4 5 6 7 8 9 0", "q w e r t z u i o p", "a s d f g h j k l",
+                "shift y x c v b n m delete", "mode , emoji   . enter")), rows.toString());
+        StringBuilder shifted = new StringBuilder();
+        for (char c : "1234567890".toCharArray()) shifted.append(Board.shifted("" + c));
+        check(shifted.toString().equals("!@#$%^&*()"), shifted.toString());
+        for (String key : List.of("a", ",", ".", " ", Board.SHIFT, Board.DELETE, ""))
+            check(Board.shifted(key).equals(key), "shifted " + key);
+        // The other keys stay where they are on the letters, one row further down.
+        for (Board.Key key : Board.LETTERS.keys)
+            check(Board.PASSWORD.keys.contains(new Board.Key(key.value(), key.left(), key.row() + 1, key.width())), "moved " + key);
+        check(Board.PASSWORD.hit(.5f, .5f).value().equals("1") && Board.PASSWORD.hit(9.5f, 4.5f).value().equals(Board.ENTER), "hits");
+    }
+
     private static void reachable() {
         StringBuilder all = new StringBuilder();
         for (Board board : List.of(Board.SYMBOLS, Board.EXTRA))
@@ -93,8 +108,9 @@ public final class BoardTest {
     public static void main(String[] args) {
         layout();
         letters();
+        password();
         reachable();
         layers();
-        System.out.println("Symbol pages, number pad, reachability and replay layers passed.");
+        System.out.println("Symbol pages, number pad, password digits, reachability and replay layers passed.");
     }
 }

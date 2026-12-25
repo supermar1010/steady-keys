@@ -161,8 +161,9 @@ final class KeysView extends View {
         this.layoutButton = layoutButton;
         cancel();
         searching = finishing = false;
-        board = layout;
         primary = layout == SYMBOLS ? LETTERS : layout;
+        showBoard(layout);
+        requestLayout(); // A password has one more row.
         shift.clear();
         allowSwipe = enableSwipe;
         action = enter;
@@ -174,7 +175,7 @@ final class KeysView extends View {
         searching = enabled;
         finishing = false;
         shift.clear();
-        board = LETTERS;
+        showBoard(LETTERS);
         invalidate();
     }
 
@@ -185,8 +186,18 @@ final class KeysView extends View {
         }
     }
 
+    private void showBoard(Board next) {
+        board = next;
+        fitRows();
+    }
+
+    /** Digits only have a second character in the row above the letters, not on the symbol pages. */
+    private boolean shifts(Key key) {
+        return key.letter() || board == PASSWORD && !shifted(key.value()).equals(key.value());
+    }
+
     private boolean upper() {
-        return shift.lit(!searching && automatic) || (pressed != null && pressed.letter() &&
+        return shift.lit(!searching && automatic) || (pressed != null && shifts(pressed) &&
                 (letterMode == ShiftState.Mode.INITIAL || letterMode == ShiftState.Mode.CAPS));
     }
 
@@ -205,7 +216,8 @@ final class KeysView extends View {
 
     int desiredHeight() {
         int screen = getResources().getDisplayMetrics().heightPixels;
-        return (int) Math.min(282 * density, screen * (practice ? .44f : .51f));
+        // Every row is 59 dp, below a strip of 46 dp. The symbol pages keep the height of the letters.
+        return (int) Math.min((46 + 59 * primary.rows) * density, screen * (practice ? .44f : .51f));
     }
 
     @Override protected void onMeasure(int w, int h) {
@@ -214,14 +226,20 @@ final class KeysView extends View {
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         cancel();
+        fitRows();
+    }
+
+    private void fitRows() {
+        int w = getWidth(), h = getHeight();
+        if (w == 0 || h == 0) return;
         col = w / 10f;
         strip = Math.min(46 * density, h * .2f);
-        row = (h - strip) / 4f;
+        row = (h - strip) / board.rows;
         // An inward drag from P or Q can otherwise be intercepted as system Back.
-        // Supply local coordinates before DOWN. Three rows span at most 177 dp,
+        // Supply local coordinates before DOWN. The three rows of letters span at most 177 dp,
         // below Android's 200 dp per-edge limit for an ordinary activity.
-        int top = (int) Math.floor(strip);
-        int bottom = (int) Math.ceil(strip + 3 * row);
+        int top = (int) Math.floor(strip + (board.rows - 4) * row);
+        int bottom = (int) Math.ceil(strip + (board.rows - 1) * row);
         int edge = (int) Math.ceil(col);
         setSystemGestureExclusionRects(List.of(
                 new Rect(0, top, edge, bottom),
@@ -246,7 +264,8 @@ final class KeysView extends View {
             case EMOJI -> searching ? "ABC" : "’";
             case ENTER -> searching ? "Find" : action;
             case ".com" -> value;
-            default -> upper() ? value.toUpperCase(Locale.ROOT) : value;
+            default -> !upper() ? value : board == PASSWORD ? shifted(value).toUpperCase(Locale.ROOT) :
+                    value.toUpperCase(Locale.ROOT);
         };
     }
 
@@ -411,12 +430,18 @@ final class KeysView extends View {
         }
     };
 
+    /** A shifted digit is another character. A letter gets its capital later. */
+    private String symbol(Key key) {
+        return shifts(key) && !key.letter() && (letterMode == ShiftState.Mode.INITIAL || letterMode == ShiftState.Mode.CAPS) ?
+                shifted(key.value()) : key.value();
+    }
+
     private final Runnable showAlternates = this::openAlternates;
 
     private void openAlternates() {
         if (pressed == null || gliding || navigating) return;
         boolean caps = letterMode == ShiftState.Mode.CAPS;
-        String options = Variants.forKey(pressed.value(), caps || letterMode == ShiftState.Mode.INITIAL ||
+        String options = Variants.forKey(symbol(pressed), caps || letterMode == ShiftState.Mode.INITIAL ||
                 letterMode == ShiftState.Mode.AUTO && automatic && !searching, caps);
         if (options.isEmpty()) return;
         alternates.open(options, pressX, (pressed.left()+pressed.width()/2)*col, strip+pressed.row()*row, row);
@@ -558,13 +583,14 @@ final class KeysView extends View {
             announce();
             listener.swipe(stroke.finish(), letterMode);
         } else if (MODE.equals(value)) {
-            board = board == primary ? SYMBOLS : primary;
+            showBoard(board == primary ? SYMBOLS : primary);
             finishing = false;
             shift.clear();
-        } else if (MORE.equals(value)) board = board == SYMBOLS ? EXTRA : SYMBOLS;
-        else if (PAD.equals(value)) board = NUMBERS;
+        } else if (MORE.equals(value)) showBoard(board == SYMBOLS ? EXTRA : SYMBOLS);
+        else if (PAD.equals(value)) showBoard(NUMBERS);
         else if (!repeated) {
             if (EMOJI.equals(value) && !searching && !allowSwipe) value = "'";
+            else value = symbol(pressed);
             sendKey(value, pressed.letter() ? letterMode : ShiftState.Mode.AUTO);
         }
     }
@@ -584,7 +610,7 @@ final class KeysView extends View {
     }
 
     private void showLetters() {
-        board = primary;
+        showBoard(primary);
         finishing = false;
     }
 
@@ -679,7 +705,7 @@ final class KeysView extends View {
                 gate.start(x, y, downTime);
                 if (pressed != null && pressed.value().length()==1 && !" ".equals(pressed.value()))
                     postDelayed(showAlternates, 370);
-                if (pressed != null && pressed.letter()) letterMode = shift.letterDown();
+                if (pressed != null && shifts(pressed)) letterMode = shift.letterDown();
                 if (pressed != null && DELETE.equals(pressed.value())) postDelayed(repeatDelete, 400);
                 if (pressed != null && " ".equals(pressed.value()) && !searching) postDelayed(startCursor, 260);
                 move(x, y, e.getEventTime());

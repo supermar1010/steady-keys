@@ -23,6 +23,9 @@ public final class Board {
             EMOJI = "emoji", ENTER = "enter", MORE = "more", PAD = "pad";
     public static final Board LETTERS = new Board("qwertzuiop", "asdfghjkl", "yxcvbnm", SHIFT);
     public static final Board EMAIL = new Board("qwertzuiop", "asdfghjkl", "yxcvbnm", SHIFT, "_", "@");
+    /** The letters below a row of digits, so a password rarely needs the symbol pages. */
+    public static final Board PASSWORD = new Board(new String[]{"1234567890", "qwertzuiop", "asdfghjkl", "yxcvbnm"},
+            SHIFT, ",", EMOJI);
     /** The letters up to 0.15.2. Only for drawing replays recorded on them. */
     public static final Board OLD_LETTERS = new Board("qwertyuiop", "asdfghjkl", "zxcvbnm", SHIFT);
     public static final Board PHONE = new Board(new String[][]{
@@ -44,7 +47,14 @@ public final class Board {
     /** Whether a round recorded on the older letters says something about this key's position. */
     public static boolean kept(char c) { return c != 'y' && c != 'z'; }
 
+    /** What Shift makes of a digit above the letters, as on a US keyboard. Other keys stay as they are. */
+    public static String shifted(String key) {
+        int digit = key.length() == 1 ? "1234567890".indexOf(key) : -1;
+        return digit < 0 ? key : "!@#$%^&*()".substring(digit, digit + 1);
+    }
+
     public final List<Key> keys;
+    public final int rows;
     private final Point[] centers = new Point[26];
 
     private Board(String top, String middle, String lower, String modifier) {
@@ -52,8 +62,12 @@ public final class Board {
     }
 
     private Board(String top, String middle, String lower, String modifier, String comma, String shortcut) {
+        this(new String[]{top, middle, lower}, modifier, comma, shortcut);
+    }
+
+    private Board(String[] rows, String modifier, String comma, String shortcut) {
         List<Key> all = new ArrayList<>();
-        String[] rows = {top, middle, lower};
+        int bottom = rows.length;
         for (int row = 0; row < rows.length; row++) {
             float offset = (10 - rows[row].length()) / 2f;
             for (int i = 0; i < rows[row].length(); i++) {
@@ -62,17 +76,18 @@ public final class Board {
                 if (key.letter()) centers[key.value.charAt(0) - 'a'] = key.center();
             }
         }
-        all.add(new Key(modifier, 0, 2, 1.5f));
-        all.add(new Key(DELETE, 8.5f, 2, 1.5f));
-        all.add(new Key(MODE, 0, 3, 1.5f));
-        all.add(new Key(comma, 1.5f, 3, 1));
-        all.add(new Key(shortcut, 2.5f, 3, 1));
+        all.add(new Key(modifier, 0, bottom - 1, 1.5f));
+        all.add(new Key(DELETE, 8.5f, bottom - 1, 1.5f));
+        all.add(new Key(MODE, 0, bottom, 1.5f));
+        all.add(new Key(comma, 1.5f, bottom, 1));
+        all.add(new Key(shortcut, 2.5f, bottom, 1));
         boolean email = "@".equals(shortcut);
-        all.add(new Key(" ", 3.5f, 3, email ? 2.5f : 4));
-        if (email) all.add(new Key(".com", 6, 3, 1.5f));
-        all.add(new Key(".", 7.5f, 3, 1));
-        all.add(new Key(ENTER, 8.5f, 3, 1.5f));
+        all.add(new Key(" ", 3.5f, bottom, email ? 2.5f : 4));
+        if (email) all.add(new Key(".com", 6, bottom, 1.5f));
+        all.add(new Key(".", 7.5f, bottom, 1));
+        all.add(new Key(ENTER, 8.5f, bottom, 1.5f));
         keys = List.copyOf(all);
+        this.rows = bottom + 1;
     }
 
     public static Board number(boolean signed, boolean decimal) {
@@ -94,6 +109,7 @@ public final class Board {
                 all.add(new Key(rows[row][i], i*span, row, span));
         }
         keys = List.copyOf(all);
+        this.rows = rows.length;
     }
 
     public Key hit(float x, float y) {
