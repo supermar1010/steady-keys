@@ -48,9 +48,9 @@ public final class SteadyIme extends InputMethodService {
     }
 
     static boolean restrict(EditorInfo info) {
-        // NO_SUGGESTIONS is common on chat editors. A deliberate gesture still
-        // needs decoding. We never learn from typing,
-        // including when an editor requests NO_PERSONALIZED_LEARNING.
+        // NO_SUGGESTIONS is common on chat editors. A deliberate gesture still needs decoding.
+        // These fields never teach the touch model or the record of undone corrections, and neither
+        // does an editor that requests NO_PERSONALIZED_LEARNING, which still gets predictions.
         int type = info.inputType;
         if ((type & TYPE_MASK_CLASS) != TYPE_CLASS_TEXT) return true;
         int variation = type & TYPE_MASK_VARIATION;

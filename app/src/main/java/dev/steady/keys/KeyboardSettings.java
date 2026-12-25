@@ -13,6 +13,13 @@ final class KeyboardSettings {
     static void correction(Context context, int level) {
         prefs(context).edit().putInt("tap_correction", level).apply();
     }
+    /** Whether ordinary typing adds to the touch model and to the record of undone corrections. */
+    static boolean learning(Context context) {
+        return prefs(context).getBoolean("learn_typing", true);
+    }
+    static void learning(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("learn_typing", enabled).apply();
+    }
     static boolean sentenceCaps(Context context) {
         return prefs(context).getBoolean("sentence_caps", true);
     }

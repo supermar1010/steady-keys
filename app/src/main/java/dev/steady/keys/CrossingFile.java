@@ -23,6 +23,7 @@ final class CrossingFile {
     private static SQLiteDatabase database;
     private static SwipeProfile cached;
     private static TapProfile tapCache;
+    private static TapProfile.Builder tapGames;
     private final File directory;
     private final SharedPreferences settings;
 
@@ -205,7 +206,7 @@ final class CrossingFile {
             d.delete("tap_drafts","round_id=?",new String[]{Long.toString(round.id)});
             d.setTransactionSuccessful();
         } finally { d.endTransaction(); }
-        if (step+1==round.lines.size()) tapCache=null;
+        if (step+1==round.lines.size()) { tapCache=null; tapGames=null; }
     }
 
     boolean tapsEnabled() { return settings.getBoolean("tapCalibration",true); }
@@ -216,6 +217,14 @@ final class CrossingFile {
     TapProfile tapProfile() {
         if (!tapsEnabled()) return TapProfile.GENERIC;
         if (tapCache!=null) return tapCache;
+        TapProfile.Builder builder=tapBuilder();
+        return tapCache=builder==null ? TapProfile.GENERIC : builder.build();
+    }
+
+    /** The game observations alone, for merging with what ordinary typing has taught. Null on failure. */
+    TapProfile.Builder tapBuilder() {
+        if (!tapsEnabled()) return new TapProfile.Builder();
+        if (tapGames!=null) return tapGames;
         TapProfile.Builder builder=new TapProfile.Builder();
         String sql="SELECT a.capture FROM attempts a JOIN rounds r ON r.id=a.round_id "+
                 "WHERE r.game='taps' AND a.active=1 AND a.route='sentence' AND r.total="+
@@ -226,9 +235,9 @@ final class CrossingFile {
                 try { trainTaps(builder,new JSONObject(c.getString(0))); }
                 catch (JSONException ignored) { /* Skip an unsupported capture. */ }
             }
-            return tapCache=builder.build();
+            return tapGames=builder;
         } catch (IOException | JSONException | android.database.SQLException ex) {
-            return TapProfile.GENERIC;
+            return null;
         }
     }
 

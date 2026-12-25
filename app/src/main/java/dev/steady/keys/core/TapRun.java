@@ -172,22 +172,30 @@ public final class TapRun {
         }
     }
 
-    public record Decision(Word word, Decoder.TapResult ranked, String candidate) {}
+    public record Decision(Word word, Decoder.TapResult ranked, String candidate) {
+        /** What the applied change repaired, or null when nothing was applied. */
+        public CorrectionFeedback.Kind kind() { return candidate==null ? null : ranked.kind(); }
+    }
+
+    public static Decision decide(Decoder decoder, EditorContext at, Word tail, Word pair, int level, Touches points,
+                                  boolean space) {
+        return decide(decoder,at,tail,pair,level,points,space,CorrectionFeedback.NEUTRAL);
+    }
 
     // Shared by the keyboard and offline replays. No prompt or future text enters this decision.
     public static Decision decide(Decoder decoder, EditorContext at, Word tail, Word pair, int level, Touches points,
-                                  boolean space) {
+                                  boolean space, CorrectionFeedback feedback) {
         var ordinary=decoder==null || tail==null ? null :
                 decoder.rankTaps(tail.value(),at.text().substring(0,tail.from()),points.tail,space);
         var join=decoder==null || pair==null ? null :
                 decoder.rankTaps(pair.value(),at.text().substring(0,pair.from()),points.pair);
         // A pair only qualifies after beating every reading that keeps the previous word.
-        boolean merge=join!=null && join.correction(level)!=null;
+        boolean merge=join!=null && join.correction(level,feedback)!=null;
         if (!merge && join!=null && points.heard!=null) {
             // The previous word was already corrected. Only replace it if its original taps and
             // these make one word together, which has to beat keeping them apart.
             var whole=decoder.rankTaps(points.heard,at.text().substring(0,pair.from()),points.heardPoints);
-            String word=whole.correction(level);
+            String word=whole.correction(level,feedback);
             if (word!=null && word.indexOf(' ')<0) {
                 join=whole;
                 merge=true;
@@ -195,7 +203,7 @@ public final class TapRun {
         }
         Word word=merge ? pair : tail;
         Decoder.TapResult ranked=merge ? join : ordinary;
-        String candidate=ranked==null ? null : ranked.correction(level);
+        String candidate=ranked==null ? null : ranked.correction(level,feedback);
         return new Decision(word,ranked,candidate);
     }
 

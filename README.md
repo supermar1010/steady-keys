@@ -20,9 +20,10 @@ I used these two gesture capturing methods to build up a library of many common 
 
 - **Corrections that use context.** A small language model on the phone weighs where you touched against what makes sense in the sentence. It fixes several slips in one word, missing and stray spaces, and the previous word once the next one settles it: “were leaving” becomes “we’re leaving”, and “were you” stays.
 - **German and English at once.** There is no language key. The words you already typed decide what fits next, for taps, swipes and predictions, so “Ich habe das Meeting verschoben” just works. Type `fur`, `Strasse` or `haus` for “für”, “Straße” and “Haus”. A letter you hold for its umlaut stays exactly as you chose it.
-- **Easy to overrule.** Press backspace right after a correction to get back exactly what you typed.
+- **Easy to overrule.** Press backspace right after a correction to get back exactly what you typed. It takes the hint: a kind of fix you keep undoing has to make a clearer case before it applies again.
+- **Fits your thumbs.** Where you actually touch each key shapes how your taps are read, without any key moving or changing size.
 - **Keys that stay put.** Tap targets never move or resize behind your back.
-- **Private.** The app requests no permissions and has no internet access. What you type is never sent anywhere or used to learn about you. Nothing is saved unless you add it to **My words** or record it with the developer tools.
+- **Private.** The app requests no permissions and has no internet access. What you type is never sent anywhere. Learning from your typing keeps counts and averages only — where each key gets touched, and which kinds of fix you undo — never a word or a key sequence, and never in a password, email or address field. Turn it off or clear it under **Learn from my typing**. Nothing else is saved unless you add it to **My words** or record it with the developer tools.
 
 This is experimental software. It knows German and English on a QWERTZ layout, and it isn’t ready for screen readers. It needs Android 12 or newer.
 
@@ -37,6 +38,8 @@ This is experimental software. It knows German and English on a QWERTZ layout, a
 Open them from the app icon, from Android’s keyboard list, or from the gear above Q.
 
 **Autocorrection** has four levels. *Careful* only fixes clear typos. *Balanced* is the default. *Bold* suits fast typing, and changes more names and slang along the way. *Off* still shows suggestions above the keys. Add names and unusual words to **My words** to protect them at every level, with the capitals they need.
+
+**Learn from my typing** lets the keyboard adjust to where you touch each key and ease off the kinds of correction you keep undoing. It stores counts and averages on this device, nothing you typed. **Forget what I’ve typed** clears them.
 
 **Developer tools** turns on the practice screen and typing games used to measure the keyboard.
 

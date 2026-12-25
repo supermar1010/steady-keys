@@ -231,10 +231,15 @@ final class TapSuggestions {
         List<Reading> edits=s.ranked();
         String correction=null;
         int level=NEVER;
+        // The reading the correction comes from, so its margin and kind can be reported.
+        Reading chosen=null;
+        float chosenMargin=0;
         if (!edits.isEmpty()) {
             Reading best=edits.get(0);
             float margin=literal-best.score, rival=edits.size()>1 ? edits.get(1).score-best.score : 20;
             correction=best.text;
+            chosen=best;
+            chosenMargin=margin;
             level=strength(margin,rival,best,n);
             boolean contraction=best.text.replace("'","").equals(keys);
             if (best.edits==0) level=restored(keys,best,margin);
@@ -250,7 +255,11 @@ final class TapSuggestions {
             // A rival that the taps don't support shouldn't keep a noun from getting its capital.
             if (level==NEVER && best.edits>0 && known && !dotted) for (Reading r:edits) if (r.edits==0) {
                 level=restored(keys,r,literal-r.score);
-                if (level<NEVER) correction=r.text;
+                if (level<NEVER) {
+                    correction=r.text;
+                    chosen=r;
+                    chosenMargin=literal-r.score;
+                }
                 break;
             }
             if (dotted) level=Math.max(level,margin<4 ? NEVER : best.edits==1 ? BALANCED : BOLD);
@@ -273,7 +282,9 @@ final class TapSuggestions {
             if (best.stream().noneMatch(w::equalsIgnoreCase)) best.add(w);
         }
         if (level<NEVER && !best.contains(correction)) best.set(best.size()-1,correction);
-        return new TapResult(best,level,level<NEVER ? correction : null);
+        CorrectionFeedback.Kind kind=level<NEVER ?
+                CorrectionFeedback.classify(keys,correction,chosen.edits,chosen.gap) : null;
+        return new TapResult(best,level,level<NEVER ? correction : null,kind,chosenMargin);
     }
 
     /** Whether English also has this contraction as a word without its apostrophe, such as "were" and "id". */
@@ -453,6 +464,8 @@ final class TapSuggestions {
         if (foreign(best.text)) level=NEVER;
         s.at(left);
         if (level==NEVER && margin<0) return none;
-        return new TapResult(List.of(best.text),level,level<NEVER ? best.text : null);
+        CorrectionFeedback.Kind kind=level<NEVER ?
+                CorrectionFeedback.classify(keys,best.text,best.edits,best.gap) : null;
+        return new TapResult(List.of(best.text),level,level<NEVER ? best.text : null,kind,margin);
     }
 }

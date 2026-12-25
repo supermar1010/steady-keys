@@ -193,10 +193,17 @@ public final class Decoder {
      * Level 4 means suggestion only, even at the highest slider position. The replacement is what
      * Space would apply. It can differ from the first choice, which may be a completion.
      */
-    public record TapResult(List<String> choices, int minimumLevel, String replacement) {
+    public record TapResult(List<String> choices, int minimumLevel, String replacement,
+                           CorrectionFeedback.Kind kind, float margin) {
         TapResult(List<String> choices, int minimumLevel) { this(choices,minimumLevel,null); }
-        public String correction(int level) {
-            return level > 0 && level <= 3 && level >= minimumLevel ? replacement : null;
+        TapResult(List<String> choices, int minimumLevel, String replacement) {
+            this(choices,minimumLevel,replacement,null,0);
+        }
+        public String correction(int level) { return correction(level,CorrectionFeedback.NEUTRAL); }
+        /** The same decision, with the extra margin that this kind of change has earned by being undone. */
+        public String correction(int level, CorrectionFeedback feedback) {
+            if (level <= 0 || level > 3 || level < minimumLevel) return null;
+            return margin >= feedback.required(kind) ? replacement : null;
         }
     }
 

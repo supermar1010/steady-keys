@@ -12,8 +12,68 @@ public final class TapProfile {
     private final float[] x=new float[N], y=new float[N], sx=new float[N], sy=new float[N];
 
     public static final class Builder {
-        private final int[] n=new int[N];
+        // Fractional once old observations have been faded, so live typing can keep a running total.
+        private final double[] n=new double[N];
         private final double[] x=new double[N], y=new double[N], xx=new double[N], yy=new double[N];
+
+        /** Adds another builder's observations to this one. */
+        public void merge(Builder other) {
+            for (int i=0;i<N;i++) {
+                n[i]+=other.n[i];
+                x[i]+=other.x[i]; xx[i]+=other.xx[i];
+                y[i]+=other.y[i]; yy[i]+=other.yy[i];
+            }
+        }
+
+        /** Fades every observation, so a grip that changed is not outvoted by old taps forever. */
+        public void fade(double factor) {
+            for (int i=0;i<N;i++) {
+                n[i]*=factor; x[i]*=factor; xx[i]*=factor; y[i]*=factor; yy[i]*=factor;
+            }
+        }
+
+        public double taps() {
+            double total=0;
+            for (double v:n) total+=v;
+            return total;
+        }
+
+        /**
+         * Five sums a key, for private app storage. Nothing here says which words were typed, in what
+         * order, or where any single touch landed.
+         */
+        public String save() {
+            StringBuilder out=new StringBuilder("1");
+            for (int i=0;i<N;i++) {
+                if (n[i]<=0) continue;
+                out.append(' ').append(i).append(':').append(fixed(n[i])).append(':').append(fixed(x[i]))
+                        .append(':').append(fixed(xx[i])).append(':').append(fixed(y[i])).append(':').append(fixed(yy[i]));
+            }
+            return out.toString();
+        }
+
+        private static String fixed(double v) { return String.format(Locale.ROOT,"%.4f",v); }
+
+        /** Reads {@link #save}. Anything unexpected gives an empty builder rather than an error. */
+        public static Builder load(String saved) {
+            Builder result=new Builder();
+            if (saved==null || saved.isEmpty()) return result;
+            String[] parts=saved.split(" ");
+            if (!parts[0].equals("1")) return result;
+            for (int i=1;i<parts.length;i++) {
+                String[] f=parts[i].split(":");
+                if (f.length!=6) continue;
+                try {
+                    int k=Integer.parseInt(f[0]);
+                    if (k<0 || k>=N) continue;
+                    double[] v=new double[5];
+                    for (int j=0;j<5;j++) v[j]=Double.parseDouble(f[j+1]);
+                    for (double d:v) if (!Double.isFinite(d) || d<0) throw new NumberFormatException();
+                    result.n[k]=v[0]; result.x[k]=v[1]; result.xx[k]=v[2]; result.y[k]=v[3]; result.yy[k]=v[4];
+                } catch (NumberFormatException ignored) { /* Drop a malformed key. */ }
+            }
+            return result;
+        }
 
         // Only use a pairing shared by every minimum-edit alignment. This excludes
         // dropped words, ambiguous repeats and insertions without shifting later labels.
@@ -69,23 +129,23 @@ public final class TapProfile {
     // Shrink sparse keys toward their physical center. Keep a spread floor so
     // a few precise examples cannot make other touches impossibly unlikely.
     private TapProfile(Builder b) {
-        int total=0;
+        double total=0;
         for (int i=0;i<N;i++) {
-            int n=b.n[i];
+            double n=b.n[i];
             total+=n;
             char c=KEYS.charAt(i);
             Point prior=center(c);
             boolean space=c==' ';
-            float w=n/(n+8f);
+            float w=(float)(n/(n+8));
             x[i]=space && n>=12 ? (float)(b.x[i]/n) : (float)((b.x[i]+8*prior.x())/(n+8));
             y[i]=(float)((b.y[i]+8*prior.y())/(n+8));
             sx[i]=space && n<12 ? 1.35f : spread(b.x[i],b.xx[i],n,w,space ? .40f : .26f);
             sy[i]=spread(b.y[i],b.yy[i],n,w,.20f);
         }
-        count=total;
+        count=(int)Math.round(total);
     }
 
-    private static float spread(double sum,double squares,int n,float w,float prior) {
+    private static float spread(double sum,double squares,double n,float w,float prior) {
         double variance=n<2 ? 0 : Math.max(0,(squares-sum*sum/n)/(n-1));
         return (float)Math.max(prior*.8,Math.min(prior*1.6,Math.sqrt(w*variance+(1-w)*prior*prior)));
     }

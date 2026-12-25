@@ -42,6 +42,7 @@ public final class SettingsActivity extends Activity {
             addPreferencesFromResource(R.xml.settings);
             tap("setup", () -> KeyboardSetup.open(getActivity()));
             tap("words", () -> MyWords.edit(getActivity(), this::refresh));
+            tap("forget", this::forget);
             tap("tips", () -> message(R.string.settings_tips, getString(R.string.tips)));
             tap("licenses", () -> message(R.string.settings_licenses, licenses()));
             tap("practice", () -> startActivity(new Intent(getActivity(), PracticeActivity.class)));
@@ -54,6 +55,10 @@ public final class SettingsActivity extends Activity {
             });
             findPreference("developer").setOnPreferenceChangeListener((p, value) -> {
                 KeyboardSettings.developer(getActivity(), (Boolean) value);
+                return true;
+            });
+            findPreference("learn_typing").setOnPreferenceChangeListener((p, value) -> {
+                KeyboardSettings.learning(getActivity(), (Boolean) value);
                 return true;
             });
         }
@@ -93,6 +98,28 @@ public final class SettingsActivity extends Activity {
             int words = MyWords.read(context).size();
             findPreference("words").setSummary(words == 0 ? getString(R.string.words_none) :
                     getResources().getQuantityString(R.plurals.words_saved, words, words));
+            ((SwitchPreference) findPreference("learn_typing")).setChecked(KeyboardSettings.learning(context));
+            TypingProfile learned = new TypingProfile(context);
+            int taps = learned.tapCount(), corrections = learned.correctionCount();
+            Preference forget = findPreference("forget");
+            forget.setEnabled(taps > 0 || corrections > 0);
+            forget.setSummary(taps == 0 && corrections == 0 ? getString(R.string.learn_none) :
+                    getString(R.string.learn_detail,
+                            getResources().getQuantityString(R.plurals.learn_taps, taps, taps),
+                            getResources().getQuantityString(R.plurals.learn_corrections, corrections, corrections)));
+        }
+
+        // Clearing is explicit and immediate. The keyboard picks up the empty profile on its next session.
+        private void forget() {
+            new AlertDialog.Builder(getActivity())
+                    .setTitle(R.string.learn_forget_ask)
+                    .setMessage(R.string.learn_forget)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.learn_forgotten, (d, which) -> {
+                        new TypingProfile(getActivity()).forget();
+                        refresh();
+                    })
+                    .show();
         }
 
         private void tap(String key, Runnable action) {
